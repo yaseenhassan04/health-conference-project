@@ -148,7 +148,6 @@ export default function Home() {
   const [dragDelta, setDragDelta] = useState(0);
   const [videoOpen, setVideoOpen] = useState(false);
 
-  // ─── Promo Videos ───
   const [promoVideos, setPromoVideos] = useState([]);
   const [promoVideoOpen, setPromoVideoOpen] = useState(null);
 
@@ -166,7 +165,28 @@ export default function Home() {
 
   const MEDIA_CATEGORIES = isRtl ? MEDIA_CATEGORIES_AR : MEDIA_CATEGORIES_EN;
 
-  // ─── جلب الفيديوهات من API ───
+  // ─── الأخبار ───
+  const [newsItems, setNewsItems] = useState([]);
+  const [newsIconEnabled, setNewsIconEnabled] = useState(true);
+  const [newsModal, setNewsModal] = useState(null);
+
+  const [hoveredStat, setHoveredStat] = useState(null);
+  const [hoveredLeader, setHoveredLeader] = useState(null);
+  const [hoveredCommittee, setHoveredCommittee] = useState(null);
+  const [hoveredLink, setHoveredLink] = useState(null);
+
+  const statsRef = useRef(null);
+  const animated = useRef(false);
+  const sliderRef = useRef(null);
+
+  const bp = useBreakpoint();
+  const isMobile = bp === "mobile";
+  const isTablet = bp === "tablet";
+
+  const NAV_H = isMobile ? 64 : isTablet ? 90 : 130;
+  const STICKY_TOP = NAV_H + 42 + 8;
+
+  // ─── جلب الفيديوهات ───
   useEffect(() => {
     fetch("/api/videos")
       .then(r => r.json())
@@ -174,6 +194,21 @@ export default function Home() {
         const published = (data.items || []).filter(v => v.published !== false);
         setPromoVideos(published);
       })
+      .catch(() => {});
+  }, []);
+
+  // ─── جلب الأخبار + إعداد الأيقونة ───
+  useEffect(() => {
+    fetch("/api/news")
+      .then((r) => r.json())
+      .then((d) => {
+        const items = Array.isArray(d.items) ? d.items : [];
+        setNewsItems(items.filter((n) => n?.published !== false));
+      })
+      .catch(() => {});
+    fetch("/api/news/settings")
+      .then((r) => r.json())
+      .then((d) => setNewsIconEnabled(d.iconEnabled !== false))
       .catch(() => {});
   }, []);
 
@@ -228,16 +263,23 @@ export default function Home() {
         let needsSave = false;
         mediaItems.forEach((_, i) => {
           const k = String(i);
-          if (savedLikes[k] !== undefined) { initLikes[i] = savedLikes[k]; } else { initLikes[i] = Math.floor(Math.random() * 30) + 5; needsSave = true; }
-          if (savedViews[k] !== undefined) { initViews[i] = savedViews[k]; } else { initViews[i] = Math.floor(Math.random() * 200) + 50; needsSave = true; }
+          const isVid = mediaItems[i]?.type === "video";
+          if (savedLikes[k] !== undefined) { initLikes[i] = savedLikes[k]; } else { initLikes[i] = isVid ? Math.floor(Math.random() * 300) + 200 : Math.floor(Math.random() * 301) + 500; needsSave = true; }
+          if (savedViews[k] !== undefined) { initViews[i] = savedViews[k]; } else { initViews[i] = isVid ? Math.floor(Math.random() * 5000) + 5000 : Math.floor(Math.random() * 2501) + 2500; needsSave = true; }
         });
         setMediaLikes(initLikes);
         setMediaViews(initViews);
-        if (needsSave) saveStats(initLikes, initViews);
+        if (needsSave) {
+          fetch("/api/gallery/stats", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ likes: initLikes, views: initViews }),
+          }).catch(() => {});
+        }
       })
       .catch(() => {
         const initLikes = {}, initViews = {};
-        mediaItems.forEach((_, i) => { initLikes[i] = Math.floor(Math.random() * 30) + 5; initViews[i] = Math.floor(Math.random() * 200) + 50; });
+        mediaItems.forEach((item, i) => { const isVid = item?.type === "video"; initLikes[i] = isVid ? Math.floor(Math.random() * 300) + 200 : Math.floor(Math.random() * 301) + 500; initViews[i] = isVid ? Math.floor(Math.random() * 5000) + 5000 : Math.floor(Math.random() * 2501) + 2500; });
         setMediaLikes(initLikes);
         setMediaViews(initViews);
       });
@@ -293,22 +335,6 @@ export default function Home() {
       .catch(() => setMediaItems(MEDIA_ITEMS_FALLBACK))
       .finally(() => setMediaLoaded(true));
   }, []);
-
-  const [hoveredStat, setHoveredStat] = useState(null);
-  const [hoveredLeader, setHoveredLeader] = useState(null);
-  const [hoveredCommittee, setHoveredCommittee] = useState(null);
-  const [hoveredLink, setHoveredLink] = useState(null);
-
-  const statsRef = useRef(null);
-  const animated = useRef(false);
-  const sliderRef = useRef(null);
-
-  const bp = useBreakpoint();
-  const isMobile = bp === "mobile";
-  const isTablet = bp === "tablet";
-
-  const NAV_H = isMobile ? 64 : isTablet ? 90 : 130;
-  const STICKY_TOP = NAV_H + 42 + 8;
 
   useEffect(() => {
     const obs = new IntersectionObserver(([e]) => {
@@ -382,14 +408,7 @@ export default function Home() {
               </div>
               <div key={`frame-${orgCardIndex}`} style={{ width: 250, height: 200, margin: "0 auto 14px", borderRadius: 20, padding: 3, background: active.frameBorder, boxShadow: "0 10px 26px rgba(0,0,0,0.14)", animation: "fade-in 0.5s ease" }}>
                 <div style={{ width: "100%", height: "100%", borderRadius: 17, background: "#FFFCF4", border: `1px solid ${G}22`, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", padding: 3 }}>
-                  <img
-                    src={orgCards[orgCardIndex]}
-                    alt={active.label}
-                    loading="lazy"
-                    decoding="async"
-                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                    onError={(e) => { e.currentTarget.style.display = "none"; const p = e.currentTarget.parentElement; if (p) p.innerHTML = `<div style="font-size:15px;font-weight:900;color:${NAVY};">UK-MED</div>`; }}
-                  />
+                  <img src={orgCards[orgCardIndex]} alt={active.label} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { e.currentTarget.style.display = "none"; const p = e.currentTarget.parentElement; if (p) p.innerHTML = `<div style="font-size:15px;font-weight:900;color:${NAVY};">UK-MED</div>`; }} />
                 </div>
               </div>
               <div key={`badge-${orgCardIndex}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 16px", borderRadius: 30, background: active.badgeBg, boxShadow: "0 3px 10px rgba(0,0,0,0.15)", animation: "fade-in 0.5s ease" }}>
@@ -438,43 +457,23 @@ export default function Home() {
     <>
       <PresidentQuoteSlide t={t} isRtl={isRtl} />
 
-      {/* ══════ كارد التسجيل ══════ */}
-      <div style={{ background: "#fff", borderRadius: 16, border: `1px solid ${G}30`, overflow: "hidden", boxShadow: "0 3px 14px rgba(27,54,93,0.08)" }}>
-        <div style={{ padding: "11px 16px", background: `linear-gradient(135deg,${B},#2a4a7a)`, display: "flex", alignItems: "center", gap: 10, position: "relative", overflow: "hidden" }}>
-          <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, background: `linear-gradient(90deg,${G},${R},${G})`, backgroundSize: "200% 100%", animation: "shimmer-border 2.5s linear infinite" }} />
-          <div style={{ width: 32, height: 32, borderRadius: 9, background: `${G}25`, border: `1px solid ${G}50`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, flexShrink: 0 }}>📋</div>
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 900, color: "#fff" }}>{isRtl ? "التسجيل في المؤتمر" : "Conference Registration"}</div>
-            <div style={{ fontSize: 10, color: `${G}bb`, marginTop: 1 }}>{isRtl ? "سجّل الآن وانضم إلينا" : "Register now and join us"}</div>
+      {/* ══════ أيقونة الأخبار ══════ */}
+      {newsIconEnabled && newsItems.length > 0 && (
+        <button
+          onClick={() => setNewsModal("list")}
+          style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "13px 18px", background: `linear-gradient(135deg,${B}08,${R}06)`, border: `1.5px solid ${R}30`, borderRadius: 14, cursor: "pointer", fontFamily: "'Cairo',sans-serif", textAlign: isRtl ? "right" : "left", transition: "all 0.22s", boxShadow: `0 3px 14px ${R}12`, position: "relative", overflow: "hidden" }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = `linear-gradient(135deg,${B}12,${R}10)`; e.currentTarget.style.boxShadow = `0 6px 22px ${R}22`; e.currentTarget.style.transform = "translateY(-2px)"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = `linear-gradient(135deg,${B}08,${R}06)`; e.currentTarget.style.boxShadow = `0 3px 14px ${R}12`; e.currentTarget.style.transform = "translateY(0)"; }}
+        >
+          <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: `linear-gradient(90deg,${R},${G},${R})`, backgroundSize: "200% 100%", animation: "shimmer-border 2.5s linear infinite" }} />
+          <div style={{ width: 44, height: 44, borderRadius: 12, background: `linear-gradient(135deg,${R},#a00020)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0, boxShadow: `0 4px 12px ${R}40` }}>🗞️</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 900, color: B, marginBottom: 2 }}>{isRtl ? "أخبار المؤتمر" : "Conference News"}</div>
+            <div style={{ fontSize: 10, color: "#64748b", fontWeight: 600 }}>{isRtl ? `${newsItems.length} ${newsItems.length === 1 ? "خبر" : "أخبار"} — اضغط للتفاصيل` : `${newsItems.length} item${newsItems.length !== 1 ? "s" : ""} — tap for details`}</div>
           </div>
-        </div>
-        <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 7 }}>
-          {[
-            { icon: "📅", ar: "5 – 6 ديسمبر 2026", en: "5 – 6 December 2026" },
-            { icon: "📍", ar: "فندق فينيكس – غزة", en: "Phoenix Hotel – Gaza" },
-          ].map((row, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 10px", borderRadius: 9, background: i % 2 === 0 ? "#F8FAFC" : `${G}08`, border: `1px solid ${B}08` }}>
-              <span style={{ fontSize: 14, flexShrink: 0 }}>{row.icon}</span>
-              <span style={{ fontSize: 11, fontWeight: 700, color: B }}>{isRtl ? row.ar : row.en}</span>
-            </div>
-          ))}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "6px 12px", borderRadius: 30, background: `${R}0e`, border: `1px solid ${R}25` }}>
-            <span style={{ fontSize: 12 }}>⏳</span>
-            <span style={{ fontSize: 10, fontWeight: 800, color: R }}>{isRtl ? "آخر موعد: 18 نوفمبر 2026" : "Deadline: Nov 18, 2026"}</span>
-          </div>
-        </div>
-        <div style={{ padding: "4px 12px 12px" }}>
-          <Link href="/registration/conference" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, padding: "11px 16px", borderRadius: 12, background: `linear-gradient(135deg,${B},#2a4a7a)`, color: "#fff", textDecoration: "none", fontSize: 13, fontWeight: 900, boxShadow: `0 5px 16px ${B}30`, transition: "transform 0.22s, box-shadow 0.22s", position: "relative", overflow: "hidden" }}
-            onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = `0 8px 22px ${B}45`; }}
-            onMouseLeave={e => { e.currentTarget.style.transform = ""; e.currentTarget.style.boxShadow = `0 5px 16px ${B}30`; }}>
-            <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: `linear-gradient(90deg,${G},${R},${G})`, backgroundSize: "200% 100%", animation: "shimmer-border 2.5s linear infinite" }} />
-            <span style={{ fontSize: 15 }}>📋</span>
-            <span>{isRtl ? "سجّل الآن" : "Register Now"}</span>
-            <span style={{ fontSize: 14, opacity: 0.75 }}>{isRtl ? "←" : "→"}</span>
-          </Link>
-        </div>
-        <div style={{ padding: "7px 14px", background: `${B}04`, borderTop: `1px solid ${B}08`, textAlign: "center" }} />
-      </div>
+          <div style={{ background: R, color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 10px", borderRadius: 20, flexShrink: 0 }}>{newsItems.length}</div>
+        </button>
+      )}
 
       {/* ══════ كارد الفيديوهات الترويجية ══════ */}
       {promoVideos.length > 0 && (
@@ -493,16 +492,7 @@ export default function Home() {
             {promoVideos.map((video, i) => (
               <button key={video.id} onClick={() => setPromoVideoOpen(video)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: "#fff", border: "none", borderBottom: i < promoVideos.length - 1 ? `1px solid ${B}07` : "none", cursor: "pointer", fontFamily: "'Cairo',sans-serif", textAlign: isRtl ? "right" : "left", transition: "background 0.2s", width: "100%" }} onMouseEnter={e => e.currentTarget.style.background = `${G}08`} onMouseLeave={e => e.currentTarget.style.background = "#fff"}>
                 <div style={{ position: "relative", width: 72, height: 48, borderRadius: 10, overflow: "hidden", flexShrink: 0, background: "#0D1B2A", border: `1.5px solid ${G}30`, boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
-                  {video.poster && (
-                    <img
-                      src={video.poster}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      style={{ width: "100%", height: "100%", objectFit: "cover", filter: "brightness(0.6)" }}
-                      onError={e => { e.currentTarget.style.display = "none"; }}
-                    />
-                  )}
+                  {video.poster && (<img src={video.poster} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", filter: "brightness(0.6)" }} onError={e => { e.currentTarget.style.display = "none"; }} />)}
                   <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <div style={{ width: 26, height: 26, borderRadius: "50%", background: "rgba(200,16,46,0.9)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 8px rgba(200,16,46,0.5)" }}>
                       <span style={{ color: "#fff", fontSize: 10, marginInlineStart: 2 }}>▶</span>
@@ -542,7 +532,7 @@ export default function Home() {
         ))}
       </div>
     </>
-  ), [t, isRtl, hoveredLink, promoVideos, promoVideoOpen]);
+  ), [t, isRtl, hoveredLink, promoVideos, promoVideoOpen, newsItems, newsIconEnabled]);
 
   return (
     <div style={{ direction: t.dir, fontFamily: "'Cairo',sans-serif", background: "#F0F4F9", minHeight: "100vh", position: "relative" }}>
@@ -560,12 +550,7 @@ export default function Home() {
 
           {/* HERO */}
           <div style={{ ...rev("hero", 0), borderRadius: isMobile ? 14 : 22, overflow: "hidden", marginBottom: isMobile ? 14 : 22, boxShadow: `0 0 0 3px ${G}50,0 12px 40px rgba(27,54,93,0.15)`, position: "relative", animation: visible["hero"] ? "hero-fade 1s cubic-bezier(0.22,1,0.36,1) both" : "none" }}>
-            <img
-              src="/hero-banner.png"
-              alt={isRtl ? "شعار المؤتمر" : "Conference Banner"}
-              style={{ width: "100%", display: "block", objectFit: "cover", objectPosition: "center top", minHeight: isMobile ? 180 : 260, maxHeight: isMobile ? 220 : isTablet ? 300 : 360 }}
-              onError={(e) => { e.currentTarget.style.display = "none"; const p = e.currentTarget.parentElement; p.style.cssText += `background:linear-gradient(135deg,${G}18,#EBF0F8);min-height:${isMobile ? 180 : 280}px;display:flex;align-items:center;justify-content:center;`; const d = document.createElement("div"); d.style.cssText = "text-align:center;padding:40px;"; d.innerHTML = `<div style="font-size:60px;margin-bottom:14px">🏥</div><div style="font-size:17px;font-weight:900;color:${B}">${t.conferenceTitle}</div>`; p.appendChild(d); }}
-            />
+            <img src="/hero-banner.png" alt={isRtl ? "شعار المؤتمر" : "Conference Banner"} style={{ width: "100%", display: "block", objectFit: "cover", objectPosition: "center top", minHeight: isMobile ? 180 : 260, maxHeight: isMobile ? 220 : isTablet ? 300 : 360 }} onError={(e) => { e.currentTarget.style.display = "none"; const p = e.currentTarget.parentElement; p.style.cssText += `background:linear-gradient(135deg,${G}18,#EBF0F8);min-height:${isMobile ? 180 : 280}px;display:flex;align-items:center;justify-content:center;`; const d = document.createElement("div"); d.style.cssText = "text-align:center;padding:40px;"; d.innerHTML = `<div style="font-size:60px;margin-bottom:14px">🏥</div><div style="font-size:17px;font-weight:900;color:${B}">${t.conferenceTitle}</div>`; p.appendChild(d); }} />
             <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 5, background: `linear-gradient(90deg,${R},${G},${R})`, backgroundSize: "200% 100%", animation: "shimmer-border 2.5s linear infinite" }} />
           </div>
 
@@ -599,7 +584,6 @@ export default function Home() {
                       const realIdx = mediaItems.indexOf(item);
                       const meta = getMeta(item, realIdx);
                       const isVideoItem = item.type === "video";
-                      // ✅ الصورة الأولى تُحمَّل eager، الباقي lazy
                       const imgLoading = i === 0 ? "eager" : "lazy";
                       return (
                         <div key={item.id ?? i} style={{ minWidth: "100%", width: "100%", height: "100%", flexShrink: 0, position: "relative", background: "#000", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
@@ -610,26 +594,8 @@ export default function Home() {
                             </div>
                           ) : (
                             <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "#000" }}>
-                              {/* ✅ صورة الخلفية الضبابية */}
-                              <img
-                                src={proxyImg(item.src)}
-                                alt=""
-                                aria-hidden
-                                loading={imgLoading}
-                                decoding="async"
-                                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(18px) brightness(0.4) saturate(1.2)", transform: "scale(1.05)", pointerEvents: "none", userSelect: "none" }}
-                              />
-                              {/* ✅ الصورة الرئيسية */}
-                              <img
-                                src={proxyImg(item.src)}
-                                alt={meta.caption}
-                                loading={imgLoading}
-                                decoding="async"
-                                draggable={false}
-                                onClick={() => openLightbox(i)}
-                                style={{ position: "relative", maxWidth: "100%", maxHeight: "100%", width: "auto", height: "auto", objectFit: "contain", display: "block", cursor: "zoom-in", zIndex: 1 }}
-                                onError={(e) => { e.currentTarget.style.display = "none"; const p = e.currentTarget.parentElement; const d = document.createElement("div"); d.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:2;"; d.innerHTML = `<span style="font-size:48px">🏥</span><span style="color:#fff;font-size:15px;font-weight:700;">${meta.caption}</span>`; p.appendChild(d); }}
-                              />
+                              <img src={proxyImg(item.src)} alt="" aria-hidden loading={imgLoading} decoding="async" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(18px) brightness(0.4) saturate(1.2)", transform: "scale(1.05)", pointerEvents: "none", userSelect: "none" }} />
+                              <img src={proxyImg(item.src)} alt={meta.caption} loading={imgLoading} decoding="async" draggable={false} onClick={() => openLightbox(i)} style={{ position: "relative", maxWidth: "100%", maxHeight: "100%", width: "auto", height: "auto", objectFit: "contain", display: "block", cursor: "zoom-in", zIndex: 1 }} onError={(e) => { e.currentTarget.style.display = "none"; const p = e.currentTarget.parentElement; const d = document.createElement("div"); d.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:2;"; d.innerHTML = `<span style="font-size:48px">🏥</span><span style="color:#fff;font-size:15px;font-weight:700;">${meta.caption}</span>`; p.appendChild(d); }} />
                             </div>
                           )}
                           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom,transparent 50%,rgba(27,54,93,0.6))", pointerEvents: "none", zIndex: 2 }} />
@@ -658,7 +624,6 @@ export default function Home() {
                   ))}
                 </div>
               )}
-              {/* ✅ Thumbnails مع lazy loading */}
               {!isMobile && filteredMedia.length > 0 && (
                 <div ref={thumbStripRef} style={{ display: "flex", gap: 8, padding: "12px 16px", overflowX: "auto", background: "#F4F6FA", scrollbarWidth: "thin", scrollbarColor: `${G}50 transparent`, borderTop: `1px solid ${B}08`, scrollBehavior: "smooth" }}>
                   {filteredMedia.map((item, i) => {
@@ -668,14 +633,7 @@ export default function Home() {
                     return (
                       <div key={item.id ?? i} className={`thumb-item${isActive ? " active" : ""}`} onClick={() => goTo(i)} onMouseEnter={() => setHoveredThumb(i)} onMouseLeave={() => setHoveredThumb(null)} style={{ position: "relative", width: 88, height: 60, flexShrink: 0, borderRadius: 10, overflow: "hidden", cursor: "pointer", border: isActive ? `2.5px solid ${G}` : isHovered ? `2px solid ${B}50` : "2px solid transparent", boxShadow: isActive ? `0 4px 16px ${G}50` : isHovered ? "0 4px 12px rgba(0,0,0,0.2)" : "0 2px 6px rgba(0,0,0,0.1)", transform: isActive ? "scale(1.08)" : isHovered ? "scale(1.04)" : "scale(1)", transition: "all 0.25s cubic-bezier(0.22,1,0.36,1)", opacity: isActive ? 1 : isHovered ? 0.9 : 0.7, background: "#1B365D" }}>
                         {(item.type !== "video" || item.thumbnail) && (
-                          <img
-                            src={proxyImg(item.type === "video" ? item.thumbnail : item.src)}
-                            alt={meta.caption || ""}
-                            loading="lazy"
-                            decoding="async"
-                            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", pointerEvents: "none" }}
-                            onError={e => { e.currentTarget.style.display = "none"; }}
-                          />
+                          <img src={proxyImg(item.type === "video" ? item.thumbnail : item.src)} alt={meta.caption || ""} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", pointerEvents: "none" }} onError={e => { e.currentTarget.style.display = "none"; }} />
                         )}
                         {item.type === "video" && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.3)" }}><span style={{ fontSize: 18, color: "#fff" }}>▶</span></div>}
                         {(mediaLikes[realIdx] || 0) > 0 && <div style={{ position: "absolute", bottom: 3, right: 3, background: "rgba(0,0,0,0.6)", borderRadius: 8, fontSize: 8, color: "#fff", padding: "1px 5px", fontWeight: 700 }}>❤ {mediaLikes[realIdx]}</div>}
@@ -814,6 +772,69 @@ export default function Home() {
                 <div style={{ background: "#F8FAFC", borderRadius: 12, padding: "16px 18px", fontSize: isMobile ? 13 : 15, color: "#475569", lineHeight: 2, border: "1px solid #e8edf2", textAlign: isRtl ? "right" : "left" }}>{modal.data.content}</div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ════ NEWS LIST MODAL ════ */}
+      {newsModal === "list" && (
+        <div onClick={() => setNewsModal(null)} style={{ position: "fixed", inset: 0, background: "rgba(27,54,93,0.60)", display: "flex", alignItems: "flex-start", justifyContent: "center", zIndex: 1200, backdropFilter: "blur(10px)", animation: "fade-in .2s", overflowY: "auto", padding: isMobile ? "80px 12px 40px" : `${STICKY_TOP + 16}px 20px 40px` }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: isMobile ? 18 : 24, width: "100%", maxWidth: isMobile ? "100%" : 540, position: "relative", boxShadow: `0 28px 70px rgba(27,54,93,0.25),0 0 0 2px ${R}30`, borderTop: `5px solid ${R}`, maxHeight: "85vh", overflowY: "auto", animation: "scale-in 0.32s cubic-bezier(0.34,1.56,0.64,1)" }}>
+            <button onClick={() => setNewsModal(null)} style={{ position: "absolute", top: 14, [isRtl ? "left" : "right"]: 14, background: "#f1f5f9", border: "none", borderRadius: "50%", width: 36, height: 36, cursor: "pointer", fontSize: 15, color: "#64748b", zIndex: 10, display: "flex", alignItems: "center", justifyContent: "center", transition: "transform 0.25s, background 0.2s" }} onMouseEnter={(e) => { e.currentTarget.style.transform = "rotate(90deg) scale(1.1)"; e.currentTarget.style.background = `${R}15`; }} onMouseLeave={(e) => { e.currentTarget.style.transform = ""; e.currentTarget.style.background = "#f1f5f9"; }}>✕</button>
+            <div style={{ padding: isMobile ? "20px 20px 14px" : "26px 28px 16px", borderBottom: `1px solid ${B}0a`, background: `linear-gradient(135deg,${B}04,${R}04)`, direction: t.dir }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>
+                <div style={{ width: 44, height: 44, borderRadius: 12, background: `linear-gradient(135deg,${R},#a00020)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, boxShadow: `0 4px 12px ${R}40` }}>🗞️</div>
+                <div>
+                  <div style={{ fontSize: isMobile ? 16 : 19, fontWeight: 900, color: B }}>{isRtl ? "أخبار المؤتمر" : "Conference News"}</div>
+                  <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, marginTop: 2 }}>{isRtl ? `${newsItems.length} خبر` : `${newsItems.length} item${newsItems.length !== 1 ? "s" : ""}`}</div>
+                </div>
+              </div>
+              <div style={{ width: 50, height: 2.5, background: `linear-gradient(90deg,${R},${G})`, borderRadius: 3, backgroundSize: "200% 100%", animation: "shimmer-border 2.5s linear infinite" }} />
+            </div>
+            <div style={{ padding: isMobile ? "12px 16px" : "16px 24px", display: "flex", flexDirection: "column", gap: 12, direction: t.dir }}>
+              {newsItems.map((item) => (
+                <button key={item.id} onClick={() => setNewsModal(item)} style={{ display: "flex", alignItems: "flex-start", gap: 14, padding: "14px 16px", borderRadius: 14, background: "#F8FAFC", border: `1px solid ${B}08`, cursor: "pointer", fontFamily: "'Cairo',sans-serif", textAlign: isRtl ? "right" : "left", transition: "all 0.2s", width: "100%" }} onMouseEnter={(e) => { e.currentTarget.style.background = `${G}08`; e.currentTarget.style.borderColor = `${G}40`; e.currentTarget.style.boxShadow = `0 4px 14px ${G}18`; }} onMouseLeave={(e) => { e.currentTarget.style.background = "#F8FAFC"; e.currentTarget.style.borderColor = `${B}08`; e.currentTarget.style.boxShadow = "none"; }}>
+                  {item.imageUrl ? (
+                    <div style={{ width: 54, height: 54, borderRadius: 10, overflow: "hidden", flexShrink: 0, border: `1.5px solid ${G}30` }}>
+                      <img src={item.imageUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                    </div>
+                  ) : (
+                    <div style={{ width: 48, height: 48, borderRadius: 12, background: `${R}10`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, flexShrink: 0 }}>{item.icon || "📰"}</div>
+                  )}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: isMobile ? 13 : 14, fontWeight: 800, color: B, marginBottom: 4, lineHeight: 1.4 }}>{item.title}</div>
+                    <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, marginBottom: 6 }}>{item.date}</div>
+                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.7, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.content}</div>
+                  </div>
+                  <span style={{ color: "#cbd5e1", fontSize: 16, flexShrink: 0, alignSelf: "center" }}>{isRtl ? "‹" : "›"}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════ NEWS DETAIL MODAL ════ */}
+      {newsModal && newsModal !== "list" && (
+        <div onClick={() => setNewsModal(null)} style={{ position: "fixed", inset: 0, background: "rgba(27,54,93,0.65)", display: "flex", alignItems: "flex-start", justifyContent: "center", zIndex: 1201, backdropFilter: "blur(12px)", animation: "fade-in .2s", overflowY: "auto", padding: isMobile ? "80px 12px 40px" : `${STICKY_TOP + 16}px 20px 40px` }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: isMobile ? 18 : 24, width: "100%", maxWidth: isMobile ? "100%" : 520, position: "relative", boxShadow: `0 28px 70px rgba(27,54,93,0.25),0 0 0 2px ${R}30`, borderTop: `5px solid ${R}`, maxHeight: "85vh", overflowY: "auto", animation: "scale-in 0.32s cubic-bezier(0.34,1.56,0.64,1)" }}>
+            <button onClick={() => setNewsModal("list")} style={{ position: "absolute", top: 14, [isRtl ? "right" : "left"]: 14, background: `${B}10`, border: "none", borderRadius: 20, padding: "5px 12px", cursor: "pointer", fontSize: 12, color: B, fontFamily: "'Cairo',sans-serif", fontWeight: 700, display: "flex", alignItems: "center", gap: 4, transition: "background 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = `${B}1a`} onMouseLeave={(e) => e.currentTarget.style.background = `${B}10`}>{isRtl ? "› القائمة" : "‹ Back"}</button>
+            <button onClick={() => setNewsModal(null)} style={{ position: "absolute", top: 14, [isRtl ? "left" : "right"]: 14, background: "#f1f5f9", border: "none", borderRadius: "50%", width: 36, height: 36, cursor: "pointer", fontSize: 15, color: "#64748b", zIndex: 10, display: "flex", alignItems: "center", justifyContent: "center", transition: "transform 0.25s, background 0.2s" }} onMouseEnter={(e) => { e.currentTarget.style.transform = "rotate(90deg) scale(1.1)"; e.currentTarget.style.background = `${R}15`; }} onMouseLeave={(e) => { e.currentTarget.style.transform = ""; e.currentTarget.style.background = "#f1f5f9"; }}>✕</button>
+            {newsModal.imageUrl && (
+              <div style={{ width: "100%", height: isMobile ? 180 : 220, overflow: "hidden", position: "relative" }}>
+                <img src={newsModal.imageUrl} alt={newsModal.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} onError={(e) => { e.currentTarget.parentElement.style.display = "none"; }} />
+                <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 60, background: "linear-gradient(to top,rgba(255,255,255,0.9),transparent)" }} />
+              </div>
+            )}
+            <div style={{ padding: isMobile ? "28px 20px 24px" : "36px 30px 28px", textAlign: "center", direction: t.dir }}>
+              {!newsModal.imageUrl && (
+                <div style={{ fontSize: 40, marginBottom: 14, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 80, height: 80, background: `${R}0e`, borderRadius: 18, animation: "float-avatar 3s ease-in-out infinite" }}>{newsModal.icon || "📰"}</div>
+              )}
+              <div style={{ fontSize: isMobile ? 17 : 21, fontWeight: 900, color: B, marginBottom: 5, lineHeight: 1.4 }}>{newsModal.title}</div>
+              <div style={{ fontSize: 12, color: "#94a3b8", fontWeight: 600, marginBottom: 14 }}>{newsModal.date}</div>
+              <div style={{ width: 44, height: 3, background: `linear-gradient(90deg,${R},${G})`, borderRadius: 3, margin: "0 auto 16px", backgroundSize: "200% 100%", animation: "shimmer-border 2.5s linear infinite" }} />
+              <div style={{ background: "#F8FAFC", borderRadius: 12, padding: "16px 18px", fontSize: isMobile ? 13 : 15, color: "#475569", lineHeight: 2, border: "1px solid #e8edf2", textAlign: isRtl ? "right" : "left", whiteSpace: "pre-wrap" }}>{newsModal.content}</div>
+            </div>
           </div>
         </div>
       )}

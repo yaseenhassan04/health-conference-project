@@ -4,25 +4,29 @@ import { sendConferenceStatusEmail } from '@/server/services/sendEmail.service';
 
 export async function POST(req, { params }) {
   try {
-    const id = parseInt(params.id);
-    const { decision, adminNote, reviewedBy } = await req.json();
+    const { id: rawId } = await params;
+    const id = parseInt(rawId);
 
-    if (!['APPROVED', 'REJECTED'].includes(decision)) {
+    const { decision, adminNote, reviewedBy, pdfAttachment } = await req.json();
+
+    if (!['APPROVED', 'REJECTED'].includes(decision))
       return NextResponse.json({ error: 'قرار غير صالح' }, { status: 400 });
-    }
 
-    const registration = await prisma.conferenceRegistration.findUnique({
-      where: { id },
-    });
-
-    if (!registration) {
+    const registration = await prisma.conferenceRegistration.findUnique({ where: { id } });
+    if (!registration)
       return NextResponse.json({ error: 'الطلب غير موجود' }, { status: 404 });
+
+    // ✅ pdfAttachment الآن URL من Vercel Blob
+    let attachments = [];
+    if (decision === 'APPROVED' && pdfAttachment) {
+      attachments = [{
+        filename: 'الدعوة الرسمية والبرنامج العلمي - المؤتمر الثاني عشر.pdf',
+        path: pdfAttachment,
+      }];
     }
 
-    // إرسال الإيميل أولاً
     let emailSent = false;
     let emailError = null;
-
     try {
       await sendConferenceStatusEmail({
         to: registration.email,
@@ -30,6 +34,7 @@ export async function POST(req, { params }) {
         regNumber: registration.regNumber,
         decision,
         adminNote: adminNote || '',
+        attachments,
       });
       emailSent = true;
     } catch (err) {
@@ -37,12 +42,12 @@ export async function POST(req, { params }) {
       console.error('Email send failed:', err);
     }
 
-    // حفظ القرار بغض النظر عن الإيميل، مع تسجيل حالة الإرسال
+    const shortNote = (adminNote || '').substring(0, 250);
     const updated = await prisma.conferenceRegistration.update({
       where: { id },
       data: {
         status: decision,
-        adminNote: adminNote || '',
+        adminNote: shortNote,
         reviewedBy: reviewedBy || 'Admin',
         reviewedAt: new Date(),
         emailSent,
@@ -55,13 +60,11 @@ export async function POST(req, { params }) {
       registration: updated,
       emailSent,
       emailError: emailError || null,
-      warning: !emailSent
-        ? 'تم حفظ القرار لكن فشل إرسال البريد الإلكتروني — يمكنك إعادة الإرسال'
-        : null,
+      warning: !emailSent ? 'تم حفظ القرار لكن فشل إرسال البريد' : null,
     });
 
   } catch (error) {
     console.error('Review error:', error);
-    return NextResponse.json({ error: 'Server error' }, { status: 500 });
+    return NextResponse.json({ error: error.message || 'Server error' }, { status: 500 });
   }
 }

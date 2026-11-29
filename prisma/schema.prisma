@@ -213,3 +213,58 @@ model ConferenceRegistration {
   createdAt       DateTime  @default(now())
   nationalId      String    @unique @default("")
 }
+
+model EmailCampaign {
+  id              Int      @id @default(autoincrement())
+  name            String
+  subject         String
+  senderName      String
+  replyTo         String   @default("")
+  htmlBody        String   @db.LongText
+  audienceType    String
+  workshopIds     String   @default("")
+  filters         String   @default("")
+  totalRecipients Int      @default(0)
+  sentCount       Int      @default(0)
+  failedCount     Int      @default(0)
+  pendingCount    Int      @default(0)
+  status          String   @default("DRAFT")
+  createdBy       String   @default("admin")
+  createdAt       DateTime @default(now())
+  startedAt       DateTime?
+  completedAt     DateTime?
+  recipients      EmailCampaignRecipient[]
+  attachments     EmailCampaignAttachment[]
+
+  @@map("email_campaigns")
+}
+
+model EmailCampaignRecipient {
+  id          Int           @id @default(autoincrement())
+  campaignId  Int
+  email       String
+  fullName    String        @default("")
+  regNumber   String        @default("")
+  sourceTable String        @default("")
+  status      String        @default("PENDING")
+  errorMsg    String        @default("")
+  sentAt      DateTime?
+  campaign    EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([status])
+  @@map("email_campaign_recipients")
+}
+
+model EmailCampaignAttachment {
+  id         Int           @id @default(autoincrement())
+  campaignId Int
+  filename   String
+  storedName String
+  mimeType   String
+  sizeBytes  Int
+  createdAt  DateTime      @default(now())
+  campaign   EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@map("email_campaign_attachments")
+}

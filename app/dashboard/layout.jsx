@@ -29,7 +29,8 @@ export const PAGE_META = {
   workshops:    { label: "ورشات العمل",             icon: "📝", path: "/dashboard/workshops" },
   videos:       { label: "الفيديوهات",             icon: "🎬", path: "/dashboard/videos" },
   conference:   { label: "تسجيلات المؤتمر",        icon: "📋", path: "/dashboard/conference" },
-  bronchoscopy: { label: "ورشة Bronchoscopy",      icon: "🫁", path: "/dashboard/bronchoscopy" }, 
+  bronchoscopy: { label: "ورشة Bronchoscopy",      icon: "🫁", path: "/dashboard/bronchoscopy" },
+  email: { label: 'مركز البريد الإلكتروني', icon: '📧', path: '/dashboard/email' }, 
 };
 
 const ADMIN_PAGES = Object.keys(PAGE_META);

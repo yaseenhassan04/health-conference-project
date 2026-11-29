@@ -77,11 +77,31 @@ function StatCard({ label, value, icon, color, active, onClick }) {
 ═══════════════════════════════════════════ */
 function DetailModal({ reg, onClose, onDecision, onResend }) {
   const [adminNote, setAdminNote] = useState(reg?.adminNote || "");
-  const [approveMsg, setApproveMsg] = useState("يسعدنا إبلاغكم بأن طلب تسجيلكم في المؤتمر العلمي الثاني عشر لأمراض الباطنة قد تمت الموافقة عليه. نتطلع إلى لقائكم.");
+const [approveMsg, setApproveMsg] = useState(`بسم الله الرحمن الرحيم
+
+عزيزي الدكتور / عزيزتي الدكتورة،
+
+يسعد اللجنة التحضيرية للمؤتمر العلمي الثاني عشر لأمراض الباطنة أن تُبلغكم بأنه تمت الموافقة على طلب تسجيلكم للمشاركة في المؤتمر.
+
+📅 التاريخ: 5–6 ديسمبر 2026
+📍 المكان: فندق فينيكس – غزة
+🌐 الموقع: confnmc.org
+
+يسعدنا إرفاق الدعوة الرسمية والبرنامج العلمي للمؤتمر، نأمل أن تجدوا فيه ما يلبي تطلعاتكم العلمية.
+
+نتطلع إلى لقائكم ومشاركتكم الفاعلة في هذا الحدث العلمي المميز.
+
+مع خالص التقدير،
+اللجنة التحضيرية
+المؤتمر العلمي الثاني عشر لأمراض الباطنة
+مجمع ناصر الطبي – غزة`);
   const [rejectMsg, setRejectMsg] = useState("نأسف لإبلاغكم بأنه لم يتمكن من قبول طلب تسجيلكم في هذه الدورة. نشكر اهتمامكم ونتمنى لكم التوفيق.");
   const [deciding, setDeciding] = useState(null);
-  const [resending, setResending] = useState(false);
-  const [activeTab, setActiveTab] = useState("info"); // "info" | "decision"
+const [resending, setResending] = useState(false);
+const [pdfFile, setPdfFile] = useState(null);
+const [uploadingPdf, setUploadingPdf] = useState(false);
+const fileRef = useRef(null);
+const [activeTab, setActiveTab] = useState("info"); // "info" | "decision"
 
   useEffect(() => {
     setAdminNote(reg?.adminNote || "");
@@ -95,7 +115,24 @@ function DetailModal({ reg, onClose, onDecision, onResend }) {
   const handleDecision = async (decision) => {
     setDeciding(decision);
     const msgToSend = decision === "APPROVED" ? approveMsg : rejectMsg;
-    await onDecision(reg.id, decision, adminNote || msgToSend);
+
+    // رفع PDF إن وجد
+    let pdfAttachment = null;
+    if (decision === "APPROVED" && pdfFile) {
+      setUploadingPdf(true);
+      const fd = new FormData();
+      fd.append("file", pdfFile);
+      try {
+        const res = await fetch("/api/conference/upload-attachment", {
+          method: "POST", body: fd,
+        });
+        const data = await res.json();
+        if (res.ok) pdfAttachment = data.storedName;
+      } catch {}
+      setUploadingPdf(false);
+    }
+
+    await onDecision(reg.id, decision, adminNote || msgToSend, pdfAttachment);
     setDeciding(null);
   };
 
@@ -296,6 +333,42 @@ function DetailModal({ reg, onClose, onDecision, onResend }) {
 
               {isPending && (
                 <>
+                {/* رفع PDF للبرنامج العلمي */}
+<div style={{
+  padding: "14px 16px", borderRadius: 14,
+  background: "#fffbeb", border: "2px dashed #D4AF37",
+  marginBottom: 16,
+}}>
+  <div style={{ fontWeight: 700, color: "#1B365D", fontSize: 13, marginBottom: 10 }}>
+    📎 إرفاق ملف PDF مع رسالة القبول (اختياري)
+  </div>
+  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <button onClick={() => fileRef.current?.click()} style={{
+      padding: "7px 16px", borderRadius: 9, border: "none",
+      background: "#1B365D", color: "#D4AF37", fontSize: 12,
+      fontWeight: 700, cursor: "pointer", fontFamily: "'Cairo',sans-serif",
+    }}>
+      {uploadingPdf ? "جاري الرفع..." : "اختر ملف PDF"}
+    </button>
+    {pdfFile && (
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ fontSize: 13, color: "#065f46" }}>✓ {pdfFile.name}</span>
+        <button onClick={() => setPdfFile(null)} style={{
+          background: "none", border: "none", color: "#ef4444",
+          cursor: "pointer", fontSize: 18, lineHeight: 1,
+        }}>×</button>
+      </div>
+    )}
+    {!pdfFile && (
+      <span style={{ fontSize: 12, color: "#94a3b8" }}>لم يتم اختيار ملف</span>
+    )}
+  </div>
+  <input
+    ref={fileRef} type="file" accept=".pdf"
+    style={{ display: "none" }}
+    onChange={e => setPdfFile(e.target.files[0] || null)}
+  />
+</div>
                   {/* صندوقا القبول والرفض جنب بعض */}
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
 
@@ -536,12 +609,12 @@ export default function ConferenceDashboardPage() {
     toastTimer.current = setTimeout(() => setToast(null), 3500);
   };
 
-  const handleDecision = async (id, decision, adminNote) => {
+const handleDecision = async (id, decision, adminNote, pdfAttachment = null) => {  
     try {
       const res = await fetch(`/api/conference/${id}/review`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision, adminNote, reviewedBy: "Admin" }),
+        body: JSON.stringify({ decision, adminNote, reviewedBy: "Admin", pdfAttachment }),
       });
       const contentType = res.headers.get("content-type") || "";
       if (!contentType.includes("application/json")) throw new Error("خطأ في الخادم — تأكد من الـ API");
@@ -571,6 +644,77 @@ export default function ConferenceDashboardPage() {
   };
 
   const handleExport = () => window.open("/api/conference/export", "_blank");
+  const handleApproveAll = async () => {
+  const pending = registrations.filter(r => r.status === "PENDING");
+  if (pending.length === 0) { showToast("لا يوجد طلبات معلقة", "warn"); return; }
+
+  // اختيار PDF أولاً
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".pdf";
+  input.click();
+
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+
+    if (!window.confirm(`هل تريد قبول ${pending.length} طلب معلق وإرسال ملف "${file.name}" مع كل رسالة؟`)) return;
+
+    // رفع الـ PDF مرة واحدة
+    showToast("جاري رفع الملف...", "warn");
+    const fd = new FormData();
+    fd.append("file", file);
+    let storedName = null;
+    try {
+      const res = await fetch("/api/conference/upload-attachment", {
+        method: "POST", body: fd,
+      });
+      const data = await res.json();
+      if (res.ok) storedName = data.storedName;
+      else { showToast("فشل رفع الملف", "error"); return; }
+    } catch {
+      showToast("خطأ في رفع الملف", "error"); return;
+    }
+
+    // إرسال القبول للكل
+    showToast(`جاري قبول ${pending.length} طلب...`, "warn");
+    let success = 0;
+    for (const reg of pending) {
+      try {
+        const res = await fetch(`/api/conference/${reg.id}/review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision: "APPROVED",
+adminNote: `بسم الله الرحمن الرحيم
+
+عزيزي الدكتور / عزيزتي الدكتورة،
+
+يسعد اللجنة التحضيرية للمؤتمر العلمي الثاني عشر لأمراض الباطنة أن تُبلغكم بأنه تمت الموافقة على طلب تسجيلكم للمشاركة في المؤتمر.
+
+📅 التاريخ: 5–6 ديسمبر 2026
+📍 المكان: فندق فينيكس – غزة
+🌐 الموقع: confnmc.org
+
+يسعدنا إرفاق الدعوة الرسمية والبرنامج العلمي للمؤتمر.
+
+نتطلع إلى لقائكم ومشاركتكم الفاعلة.
+
+مع خالص التقدير،
+اللجنة التحضيرية
+المؤتمر العلمي الثاني عشر لأمراض الباطنة`,
+            reviewedBy: "Admin",
+            pdfAttachment: storedName,
+          }),
+        });
+        if (res.ok) success++;
+      } catch {}
+    }
+
+    showToast(`✓ تم قبول ${success} من ${pending.length} طلب مع إرسال الملف`);
+    fetchData();
+  };
+};
 
   const counts = {
     ALL:      registrations.length,
@@ -647,6 +791,14 @@ export default function ConferenceDashboardPage() {
               background: G, color: B, fontSize: 12, fontWeight: 900, cursor: "pointer",
               fontFamily: "'Cairo', sans-serif", boxShadow: "0 4px 14px rgba(212,175,55,0.3)",
             }}>⬇ تصدير CSV</button>
+            <button onClick={handleApproveAll} style={{
+  display: "inline-flex", alignItems: "center", gap: 7,
+  padding: "9px 16px", borderRadius: 11, border: "none",
+  background: "#10b981", color: "#fff",
+  fontSize: 12, fontWeight: 900, cursor: "pointer",
+  fontFamily: "'Cairo', sans-serif",
+  boxShadow: "0 4px 14px rgba(16,185,129,0.3)",
+}}>✓ قبول الكل</button>
           </div>
         </div>
       </div>

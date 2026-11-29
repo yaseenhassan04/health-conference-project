@@ -59,15 +59,17 @@ const esc = (value = '') =>
 // يحوّل أسطر الملاحظة إلى <br> بعد عمل escape
 const nl2br = (value = '') => esc(value).replace(/\r?\n/g, '<br/>');
 
-async function deliver({ to, subject, html }) {
+async function deliver({ to, subject, html, attachments = [] }) {
   try {
     const transporter = await getTransporter();
-    await transporter.sendMail({ from: FROM, to, subject, html });
+    await transporter.sendMail({ from: FROM, to, subject, html, attachments });
+  
   } catch (error) {
     console.error('sendMail error:', error);
     throw new Error(error.message || 'Failed to send email');
   }
 }
+
 
 /* ------------------------------------------------------------------ */
 /* 1) إيميل حالة البحث العلمي                                          */
@@ -127,7 +129,7 @@ const CONFERENCE = {
   nameEn: 'The 12th Conference of Internal Medicine',
   org: 'مجمع ناصر الطبي – غزة',
   date: '5–6 ديسمبر 2026',
-  venue: 'فندق إيفان – غزة',
+  venue: 'فندق فينيكس – غزة',
 };
 
 export async function sendConferenceStatusEmail({
@@ -136,6 +138,7 @@ export async function sendConferenceStatusEmail({
   regNumber,
   decision,
   adminNote,
+  attachments = [],
 }) {
   const isApproved = decision === 'APPROVED';
 
@@ -259,7 +262,18 @@ export async function sendConferenceStatusEmail({
             <p style="margin:0;">${bodyText}</p>
           </td>
         </tr>
-
+${decision === 'APPROVED' && attachments.length > 0 ? `
+<tr><td style="padding:6px 36px 0;">
+  <div style="background:#fffbeb;border:1px solid ${BRAND.gold};border-radius:12px;padding:14px 18px;text-align:center;">
+    <div style="font-size:28px;margin-bottom:6px;">📎</div>
+    <div style="color:${BRAND.navy};font-weight:800;font-size:14px;margin-bottom:4px;">
+      الدعوة الرسمية والبرنامج العلمي
+    </div>
+    <div style="color:${BRAND.slate};font-size:12px;">
+      مرفق بهذا البريد ملف PDF يحتوي على الدعوة الرسمية والبرنامج العلمي الكامل للمؤتمر
+    </div>
+  </div>
+</td></tr>` : ''}
         ${approvedCard}
         ${personalNote}
 
@@ -293,5 +307,5 @@ export async function sendConferenceStatusEmail({
 </body>
 </html>`;
 
-  await deliver({ to, subject, html });
+await deliver({ to, subject, html, attachments });
 }

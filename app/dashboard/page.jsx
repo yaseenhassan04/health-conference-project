@@ -12,7 +12,7 @@ const ROLE_CONFIG_FALLBACK = {
   admin: {
     label: "مدير النظام",
     icon: "🛡️",
-    pages: ["library","abstracts","gallery","news","users","videos","live","workshops","conference","bronchoscopy"],
+    pages: ["library","abstracts","gallery","news","users","videos","live","workshops","conference","bronchoscopy","email"],
     //                                                                                   ^^^^^^^^^^
   },  doctor: { label: "طبيب / باحث",   icon: "🩺", pages: ["library","abstracts"] },
   media:  { label: "مسؤول الإعلام", icon: "📸", pages: ["gallery","news","videos"] },

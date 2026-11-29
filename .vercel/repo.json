@@ -1,0 +1,11 @@
+{
+  "remoteName": "origin",
+  "projects": [
+    {
+      "id": "prj_2YqKcaRHzDG1j62DUB3RGan4w5Kw",
+      "name": "health-conference-project",
+      "directory": ".",
+      "orgId": "team_FOiU3aygUPQ8NPD6pYNVrNp6"
+    }
+  ]
+}

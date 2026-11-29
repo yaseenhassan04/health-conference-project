@@ -1,9 +1,21 @@
-/**
- * التحقق من توكن الإدارة المُرسل في هيدر x-admin-token.
- * fallbackToken يُستخدم فقط في المسارات التي كانت أصلاً تعتمد على قيمة افتراضية
- * (samoud2025) عند عدم ضبط ADMIN_TOKEN في البيئة.
- */
-export function isAdminAuthorized(req, fallbackToken) {
-  const expectedToken = process.env.ADMIN_TOKEN || fallbackToken;
-  return req.headers.get("x-admin-token") === expectedToken;
+import { NextResponse } from 'next/server';
+
+export function requireAdmin(request) {
+  const auth = request.headers.get('authorization') || '';
+  const token = auth.replace(/^Bearer\s+/i, '');
+  if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()
+    );
+    if (payload.exp && payload.exp * 1000 < Date.now())
+      return NextResponse.json({ error: 'Token expired' }, { status: 401 });
+    if (payload.role !== 'admin')
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return null; // OK
+  } catch {
+    return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+  }
 }
+  
+export const isAdminAuthorized = requireAdmin; 

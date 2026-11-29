@@ -1,7 +1,8 @@
 "use client";
 
 // components/ClientNavbar.js
-// ملف واحد يجمع الـ Navbar + خط النبض + شريط الأخبار كاملاً
+// ملف واحد يجمع الـ Navbar + خط النبض + شريط الأخبار
+// الشريط يحترم إعداد tickerEnabled من /api/news/settings
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
@@ -60,21 +61,17 @@ const PLACEHOLDER_NEWS = {
 function getNewsTitle(item, lang) {
   if (typeof item === "string") return item.trim();
   if (!item || typeof item !== "object") return "";
-
   let title;
   if (lang === "ar") {
     title = item.titleAr ?? item.title_ar ?? item.title ?? item.titleEn ?? item.title_en;
   } else {
     title = item.titleEn ?? item.title_en ?? item.title ?? item.titleAr ?? item.title_ar;
   }
-
   if (typeof title === "string") return title.trim();
-
   if (title && typeof title === "object") {
     const localized = title[lang] ?? title.ar ?? title.en;
     return typeof localized === "string" ? localized.trim() : "";
   }
-
   return "";
 }
 
@@ -92,10 +89,6 @@ function useBreakpoint() {
   return bp;
 }
 
-/* ─────────────────────────────────────────────
-   خط نبض القلب (ECG) — بديل الخط الذهبي المستقيم
-   يعمل عبر SVG متكرر كخلفية، يتحرك أفقياً باستمرار
-───────────────────────────────────────────── */
 function HeartbeatPulseLine({ top, height = 10 }) {
   const svgMarkup = `
     <svg xmlns='http://www.w3.org/2000/svg' width='120' height='24' viewBox='0 0 120 24'>
@@ -116,9 +109,7 @@ function HeartbeatPulseLine({ top, height = 10 }) {
       />
     </svg>
   `;
-
   const encodedSvg = encodeURIComponent(svgMarkup.replace(/\s+/g, ' ').trim());
-
   return (
     <div
       aria-hidden="true"
@@ -141,10 +132,8 @@ function HeartbeatPulseLine({ top, height = 10 }) {
   );
 }
 
-/* ─────────────────────────────────────────────
-   شريط أخبار بعرض الصفحة (Marquee حقيقي)
-───────────────────────────────────────────── */
-function FullWidthTicker({ lang, isMobile, top, onHeight }) {
+/* شريط الأخبار العاجلة — يراعي إعداد tickerEnabled */
+function FullWidthTicker({ lang, isMobile, top, onHeight, tickerEnabled }) {
   const isRtl = lang === 'ar';
   const t = translations[lang];
 
@@ -156,55 +145,39 @@ function FullWidthTicker({ lang, isMobile, top, onHeight }) {
   const tickerHeight = isMobile ? 36 : 42;
 
   useEffect(() => {
-    if (onHeight) onHeight(tickerHeight);
-  }, [tickerHeight, onHeight]);
+    // أبلّغ الـ parent بالارتفاع الفعلي (صفر لو مخفي)
+    if (onHeight) onHeight(tickerEnabled ? tickerHeight : 0);
+  }, [tickerHeight, onHeight, tickerEnabled]);
 
   useEffect(() => {
+    if (!tickerEnabled) return;
     const controller = new AbortController();
     setNewsItems([]);
-
     fetch("/api/news", { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to load news");
-        return res.json();
-      })
+      .then((res) => { if (!res.ok) throw new Error(); return res.json(); })
       .then((data) => {
         const items = Array.isArray(data.items) ? data.items : [];
-        const titles = items
-          .filter((item) => item?.published !== false)
-          .map((item) => getNewsTitle(item, lang))
-          .filter(Boolean);
+        const titles = items.filter((item) => item?.published !== false).map((item) => getNewsTitle(item, lang)).filter(Boolean);
         setNewsItems(titles);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setNewsItems([]);
-      });
-
+      .catch(() => { if (!controller.signal.aborted) setNewsItems([]); });
     return () => controller.abort();
-  }, [lang]);
+  }, [lang, tickerEnabled]);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const handle = (e) => setReducedMotion(e.matches);
     setReducedMotion(mq.matches);
-    if (mq.addEventListener) {
-      mq.addEventListener("change", handle);
-      return () => mq.removeEventListener("change", handle);
-    }
+    if (mq.addEventListener) { mq.addEventListener("change", handle); return () => mq.removeEventListener("change", handle); }
     mq.addListener(handle);
     return () => mq.removeListener(handle);
   }, []);
 
-  const tickerItems = useMemo(() => {
-    if (newsItems.length > 0) return newsItems;
-    return PLACEHOLDER_NEWS[lang] ?? PLACEHOLDER_NEWS.ar;
-  }, [newsItems, lang]);
+  // لو الشريط مخفي من الداشبورد، لا نعرضه
+  if (!tickerEnabled) return null;
 
-  const animationDuration = useMemo(() => {
-    const totalChars = tickerItems.reduce((total, item) => total + item.length, 0);
-    return Math.max(28, Math.min(75, totalChars * 0.18));
-  }, [tickerItems]);
-
+  const tickerItems = newsItems.length > 0 ? newsItems : (PLACEHOLDER_NEWS[lang] ?? PLACEHOLDER_NEWS.ar);
+  const animationDuration = Math.max(28, Math.min(75, tickerItems.reduce((total, item) => total + item.length, 0) * 0.18));
   const animationPaused = isPaused || isHovered || reducedMotion;
 
   return (
@@ -214,67 +187,45 @@ function FullWidthTicker({ lang, isMobile, top, onHeight }) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       style={{
-        width: "100%",
-        height: tickerHeight,
-        boxSizing: "border-box",
-        position: "sticky",
-        top,
-        zIndex: 998,
-        display: "flex",
-        alignItems: "center",
-        overflow: "hidden",
-        flexShrink: 0,
-        direction: "ltr",
-        flexDirection: isRtl ? "row" : "row-reverse",
+        width: "100%", height: tickerHeight, boxSizing: "border-box", position: "sticky", top, zIndex: 998,
+        display: "flex", alignItems: "center", overflow: "hidden", flexShrink: 0,
+        direction: "ltr", flexDirection: isRtl ? "row" : "row-reverse",
         background: `linear-gradient(90deg, ${emergencyBlue} 0%, #24467a 50%, ${emergencyBlue} 100%)`,
       }}
     >
       {/* زر إيقاف / تشغيل */}
       <button
-        type="button"
         onClick={() => setIsPaused((p) => !p)}
-        aria-label={isPaused ? (isRtl ? "تشغيل شريط الأخبار" : "Play news ticker") : (isRtl ? "إيقاف شريط الأخبار" : "Pause news ticker")}
-        aria-pressed={isPaused}
-        title={isPaused ? (isRtl ? "تشغيل" : "Play") : (isRtl ? "إيقاف" : "Pause")}
+        aria-label={isPaused ? "تشغيل" : "إيقاف"}
         style={{
-          width: 27, height: 25,
-          margin: "0 10px",
-          padding: 0,
-          flexShrink: 0,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          border: "none", borderRadius: 5,
-          color: emergencyBlue,
-          background: goldLight,
-          cursor: "pointer",
-          position: "relative", zIndex: 1,
+          flexShrink: 0, background: "none", border: "none", cursor: "pointer",
+          color: goldenTouch, padding: isMobile ? "0 8px" : "0 12px",
+          display: "flex", alignItems: "center", height: "100%",
         }}
       >
-        {isPaused ? <Play size={13} fill="currentColor" /> : <Pause size={13} fill="currentColor" />}
+        {isPaused
+          ? <Play size={isMobile ? 13 : 15} />
+          : <Pause size={isMobile ? 13 : 15} />}
       </button>
 
-      <div aria-hidden="true" style={{ width: 1, height: "55%", flexShrink: 0, background: `${goldenTouch}55`, position: "relative", zIndex: 1 }} />
-
-      {/* الأخبار المتحركة */}
-      <div style={{ height: "100%", flex: 1, minWidth: 0, display: "flex", alignItems: "center", overflow: "hidden", position: "relative", zIndex: 1 }}>
+      {/* الشريط المتحرك */}
+      <div style={{ flex: 1, overflow: "hidden", height: "100%", display: "flex", alignItems: "center", position: "relative" }}>
         <div
           className="ticker-track"
           style={{
-            animationName: reducedMotion ? "none" : "ticker-marquee",
+            animationName: "ticker-marquee",
             animationDuration: `${animationDuration}s`,
             animationTimingFunction: "linear",
             animationIterationCount: "infinite",
             animationPlayState: animationPaused ? "paused" : "running",
+            direction: isRtl ? "rtl" : "ltr",
           }}
         >
-          {[0, 1].map((copy) => (
-            <div key={copy} className="ticker-group" dir={t.dir} aria-hidden={copy === 1}>
-              {tickerItems.map((item, index) => (
-                <span key={`${copy}-${index}`} dir={t.dir} style={{
-                  display: "inline-flex", alignItems: "center", flexShrink: 0,
-                  paddingInline: 18, color: "#E8EDF4", fontSize: 13, fontWeight: 700,
-                  fontFamily: "inherit", whiteSpace: "nowrap",
-                }}>
-                  <span aria-hidden="true" style={{ color: goldenTouch, marginInlineEnd: 8, fontSize: 9 }}>◆</span>
+          {[0, 1].map((rep) => (
+            <div key={rep} className="ticker-group">
+              {tickerItems.map((item, i) => (
+                <span key={`${rep}-${i}`} style={{ color: "#fff", fontSize: isMobile ? 11 : 13, fontWeight: 600, fontFamily: "'Cairo',sans-serif", whiteSpace: "nowrap" }}>
+                  <span style={{ color: goldenTouch, margin: "0 10px", fontSize: isMobile ? 10 : 12 }}>✦</span>
                   {item}
                 </span>
               ))}
@@ -283,17 +234,15 @@ function FullWidthTicker({ lang, isMobile, top, onHeight }) {
         </div>
       </div>
 
-      <div aria-hidden="true" style={{ width: 1, height: "55%", flexShrink: 0, background: `${goldenTouch}55`, position: "relative", zIndex: 1 }} />
-
-      {/* عنوان الأخبار */}
+      {/* بادج "عاجل" */}
       <div style={{
-        height: "100%", padding: "0 16px",
-        display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-        flexShrink: 0, direction: t.dir, color: goldLight, whiteSpace: "nowrap",
-        position: "relative", zIndex: 1, borderInlineEnd: `1px solid ${goldenTouch}35`,
+        flexShrink: 0, background: pulseRed, display: "flex", alignItems: "center",
+        gap: isMobile ? 4 : 6, padding: isMobile ? "0 8px" : "0 14px",
+        height: "100%", borderLeft: isRtl ? "none" : `2px solid ${goldenTouch}44`,
+        borderRight: isRtl ? `2px solid ${goldenTouch}44` : "none",
       }}>
-        <Megaphone size={16} color={goldenTouch} strokeWidth={2} />
-        <span className="ticker-label" style={{ fontSize: 11, fontWeight: 900, fontFamily: "inherit" }}>
+        <Megaphone size={isMobile ? 13 : 15} color={goldenTouch} />
+        <span className="ticker-label" style={{ fontSize: 11, fontWeight: 900, fontFamily: "inherit", color: "#fff" }}>
           {t.tickerLabel}
         </span>
       </div>
@@ -305,12 +254,23 @@ export default function ClientNavbar() {
   const { lang, setLang } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
   const [tickerHeight, setTickerHeight] = useState(42);
+  const [tickerEnabled, setTickerEnabled] = useState(true); // من الـ API
   const bp       = useBreakpoint();
   const isMobile = bp === 'mobile';
   const isTablet = bp === 'tablet';
   const t        = translations[lang];
 
   useEffect(() => { if (!isMobile) setMenuOpen(false); }, [isMobile]);
+
+  // جلب إعداد الشريط من الـ API
+  useEffect(() => {
+    fetch("/api/news/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        setTickerEnabled(d.tickerEnabled !== false);
+      })
+      .catch(() => {}); // في حال فشل، الافتراضي = مفعّل
+  }, []);
 
   const navHeight   = isMobile ? 64 : isTablet ? 90 : 130;
   const pulseHeight = isMobile ? 8 : 10;
@@ -400,16 +360,11 @@ export default function ClientNavbar() {
       <nav style={{
         backgroundColor: emergencyBlue,
         padding: isMobile ? '0 14px' : isTablet ? '0 20px' : '0 2rem',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        direction: t.dir,
-        height: navHeight,
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        direction: t.dir, height: navHeight,
         position: 'sticky', top: 0, zIndex: 1000,
-        boxSizing: 'border-box',
-        boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
+        boxSizing: 'border-box', boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
       }}>
-
         {/* شعار + عنوان */}
         <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 10 : 18, minWidth: 0 }}>
           <div style={{ position: 'relative', top: isMobile ? 0 : 8, flexShrink: 0 }}>
@@ -419,33 +374,15 @@ export default function ClientNavbar() {
               animation: 'glow-pulse 2s infinite alternate',
             }} />
           </div>
-
           {!isMobile && (
-            <div style={{
-              [t.dir === 'rtl' ? 'borderRight' : 'borderLeft']: `3px solid ${goldenTouch}88`,
-              [t.dir === 'rtl' ? 'paddingRight' : 'paddingLeft']: isTablet ? 16 : 25,
-              minWidth: 0,
-            }}>
-              <h2 style={{
-                color: 'white', margin: 0, fontSize: titleSize, fontWeight: 900, lineHeight: 1.2,
-                overflow: isTablet ? 'hidden' : 'visible',
-                textOverflow: isTablet ? 'ellipsis' : 'clip',
-                whiteSpace: isTablet ? 'nowrap' : 'normal',
-                maxWidth: isTablet ? '380px' : 'none',
-              }}>{t.title}</h2>
-              <p style={{ color: goldenTouch, margin: '4px 0 0 0', fontSize: subSize, fontWeight: 'bold' }}>
-                {t.subtitle}
-              </p>
+            <div style={{ [t.dir === 'rtl' ? 'borderRight' : 'borderLeft']: `3px solid ${goldenTouch}88`, [t.dir === 'rtl' ? 'paddingRight' : 'paddingLeft']: isTablet ? 16 : 25, minWidth: 0 }}>
+              <h2 style={{ color: 'white', margin: 0, fontSize: titleSize, fontWeight: 900, lineHeight: 1.2, overflow: isTablet ? 'hidden' : 'visible', textOverflow: isTablet ? 'ellipsis' : 'clip', whiteSpace: isTablet ? 'nowrap' : 'normal', maxWidth: isTablet ? '380px' : 'none' }}>{t.title}</h2>
+              <p style={{ color: goldenTouch, margin: '4px 0 0 0', fontSize: subSize, fontWeight: 'bold' }}>{t.subtitle}</p>
             </div>
           )}
-
           {isMobile && (
             <div style={{ minWidth: 0 }}>
-              <h2 style={{
-                color: 'white', margin: 0, fontSize: '0.85rem', fontWeight: 900, lineHeight: 1.3,
-                overflow: 'hidden', textOverflow: 'ellipsis',
-                display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
-              }}>{t.title}</h2>
+              <h2 style={{ color: 'white', margin: 0, fontSize: '0.85rem', fontWeight: 900, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{t.title}</h2>
             </div>
           )}
         </div>
@@ -454,17 +391,12 @@ export default function ClientNavbar() {
         {!isMobile && (
           <div style={{ display: 'flex', gap: isTablet ? '1.4rem' : '2.8rem', alignItems: 'center', flexShrink: 0 }}>
             {t.links.map((link, i) => (
-              <Link key={i} href={link.href} className="nav-link"
-                style={{ fontSize: isTablet ? '0.88rem' : '1.05rem' }}>
-                {link.name}
-              </Link>
+              <Link key={i} href={link.href} className="nav-link" style={{ fontSize: isTablet ? '0.88rem' : '1.05rem' }}>{link.name}</Link>
             ))}
             <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} style={{
-              backgroundColor: 'transparent', border: `2px solid ${goldenTouch}`,
-              color: goldenTouch, padding: isTablet ? '6px 14px' : '8px 20px',
-              borderRadius: 30, cursor: 'pointer', fontWeight: 'bold',
-              display: 'flex', alignItems: 'center', gap: 8,
-              fontSize: isTablet ? '0.82rem' : '0.95rem', transition: 'all .2s',
+              backgroundColor: 'transparent', border: `2px solid ${goldenTouch}`, color: goldenTouch,
+              padding: isTablet ? '6px 14px' : '8px 20px', borderRadius: 30, cursor: 'pointer', fontWeight: 'bold',
+              display: 'flex', alignItems: 'center', gap: 8, fontSize: isTablet ? '0.82rem' : '0.95rem', transition: 'all .2s',
             }}
               onMouseEnter={e => e.currentTarget.style.background = 'rgba(212,175,55,0.12)'}
               onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
@@ -478,47 +410,40 @@ export default function ClientNavbar() {
         {isMobile && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
             <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} style={{
-              backgroundColor: 'transparent', border: `1.5px solid ${goldenTouch}88`,
-              color: goldenTouch, padding: '5px 10px', borderRadius: 20,
-              cursor: 'pointer', fontWeight: 'bold', fontSize: '0.75rem',
+              backgroundColor: 'transparent', border: `1.5px solid ${goldenTouch}88`, color: goldenTouch,
+              padding: '5px 10px', borderRadius: 20, cursor: 'pointer', fontWeight: 'bold', fontSize: '0.75rem',
               display: 'flex', alignItems: 'center', gap: 5,
             }}>
               <Globe size={13} /> {t.switchBtn}
             </button>
-            <button className="hamburger-btn"
-              onClick={() => setMenuOpen(v => !v)}
-              aria-label={menuOpen ? 'Close menu' : 'Open menu'}>
+            <button className="hamburger-btn" onClick={() => setMenuOpen(v => !v)} aria-label={menuOpen ? 'Close menu' : 'Open menu'}>
               {menuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
           </div>
         )}
       </nav>
 
-      {/* ── خط نبض القلب — بديل الخط الذهبي المستقيم ── */}
+      {/* ── خط نبض القلب ── */}
       <HeartbeatPulseLine top={navHeight} height={pulseHeight} />
 
-      {/* ── شريط الأخبار ── */}
+      {/* ── شريط الأخبار (يحترم إعداد tickerEnabled) ── */}
       <FullWidthTicker
         lang={lang}
         isMobile={isMobile}
         top={navHeight + pulseHeight}
         onHeight={setTickerHeight}
+        tickerEnabled={tickerEnabled}
       />
 
       {/* Mobile Dropdown */}
       {isMobile && menuOpen && (
         <div style={{
           position: 'sticky', top: navHeight + pulseHeight + tickerHeight, zIndex: 997,
-          background: emergencyBlue,
-          borderBottom: 'none',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
-          direction: t.dir, animation: 'slideDown .2s ease',
+          background: emergencyBlue, borderBottom: 'none',
+          boxShadow: '0 8px 24px rgba(0,0,0,0.25)', direction: t.dir, animation: 'slideDown .2s ease',
         }}>
           {t.links.map((link, i) => (
-            <Link key={i} href={link.href} className="mobile-link"
-              onClick={() => setMenuOpen(false)}>
-              {link.name}
-            </Link>
+            <Link key={i} href={link.href} className="mobile-link" onClick={() => setMenuOpen(false)}>{link.name}</Link>
           ))}
         </div>
       )}
