@@ -20,9 +20,9 @@ export async function POST(req, { params }) {
     let attachments = [];
     if (decision === 'APPROVED' && pdfAttachment) {
       attachments = [{
-        filename: 'الدعوة الرسمية والبرنامج العلمي - المؤتمر الثاني عشر.pdf',
-        path: pdfAttachment,
-      }];
+  filename: 'الدعوة الرسمية والبرنامج العلمي - المؤتمر الثاني عشر.pdf',
+  path: pdfAttachment,  // URL مباشر من Vercel Blob
+}];
     }
 
     let emailSent = false;
