@@ -4,22 +4,25 @@ import { sendConferenceStatusEmail } from '@/server/services/sendEmail.service';
 
 export async function POST(req, { params }) {
   try {
-    const { id: rawId } = await params; // Next.js 15: params يجب انتظاره
+    const { id: rawId } = await params;
     const id = parseInt(rawId);
 
     const registration = await prisma.conferenceRegistration.findUnique({
       where: { id },
     });
 
-    if (!registration) {
+    if (!registration)
       return NextResponse.json({ error: 'الطلب غير موجود' }, { status: 404 });
-    }
 
-    if (registration.status === 'PENDING') {
-      return NextResponse.json(
-        { error: 'لا يمكن إعادة الإرسال لطلب قيد المراجعة' },
-        { status: 400 }
-      );
+    if (registration.status === 'PENDING')
+      return NextResponse.json({ error: 'لا يمكن إعادة الإرسال لطلب قيد المراجعة' }, { status: 400 });
+
+    let attachments = [];
+    if (registration.status === 'APPROVED' && registration.pdfUrl) {
+      attachments = [{
+        filename: 'الدعوة الرسمية والبرنامج العلمي - المؤتمر الثاني عشر.pdf',
+        path: registration.pdfUrl,
+      }];
     }
 
     await sendConferenceStatusEmail({
@@ -28,6 +31,7 @@ export async function POST(req, { params }) {
       regNumber: registration.regNumber,
       decision: registration.status,
       adminNote: registration.adminNote || '',
+      attachments,
     });
 
     await prisma.conferenceRegistration.update({
@@ -38,9 +42,6 @@ export async function POST(req, { params }) {
     return NextResponse.json({ success: true, message: 'تم إعادة إرسال الرسالة بنجاح' });
   } catch (error) {
     console.error('Resend error:', error);
-    return NextResponse.json(
-      { error: 'فشل إرسال البريد الإلكتروني', details: error.message },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
