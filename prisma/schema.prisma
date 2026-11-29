@@ -205,7 +205,7 @@ model ConferenceRegistration {
   invitedCategory String    @default("")
   notes           String    @default("")
   status          String    @default("PENDING")
-  adminNote       String    @default("")
+  adminNote  String?  @db.Text  // ✅ بدل String عادي
   reviewedBy      String    @default("")
   reviewedAt      DateTime?
   emailSent       Boolean   @default(false)
