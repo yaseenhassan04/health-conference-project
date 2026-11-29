@@ -42,7 +42,7 @@ export async function POST(req, { params }) {
       console.error('Email send failed:', err);
     }
 
-    const shortNote = (adminNote || '').substring(0, 250);
+    const shortNote = (adminNote || '').substring(0, 2500);
     const updated = await prisma.conferenceRegistration.update({
       where: { id },
       data: {
