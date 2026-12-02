@@ -8,7 +8,7 @@ export async function listNews() {
   return { items };
 }
 
-export async function createNews({ title, date, icon = '📰', content, published = true }) {
+export async function createNews({ title, date, icon = '📰', content, published = true, imageUrl }) {
   if (!title?.trim() || !content?.trim()) {
     throw new ApiError(400, { error: 'العنوان والمحتوى حقول مطلوبة لإتمام النشر' });
   }
@@ -21,13 +21,13 @@ export async function createNews({ title, date, icon = '📰', content, publishe
       date: finalDate,
       icon: icon.trim(),
       content: content.trim(),
+      imageUrl: imageUrl || null,
       published: Boolean(published),
     },
   });
 
   return { status: 201, body: { item: newItem } };
 }
-
 export async function updateNews({ id, ...updates }) {
   if (!id) {
     throw new ApiError(400, { error: 'معرف الخبر (id) مطلوب' });

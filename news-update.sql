@@ -1,0 +1,3 @@
+ALTER TABLE `News`
+  MODIFY `content` TEXT NOT NULL,
+  ADD COLUMN `imageUrl` MEDIUMTEXT NULL;

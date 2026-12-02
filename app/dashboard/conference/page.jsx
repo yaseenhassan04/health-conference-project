@@ -127,7 +127,7 @@ const [activeTab, setActiveTab] = useState("info"); // "info" | "decision"
           method: "POST", body: fd,
         });
         const data = await res.json();
-        if (res.ok) pdfAttachment = data.storedName;
+        if (res.ok) pdfAttachment = data.url;
       } catch {}
       setUploadingPdf(false);
     }
@@ -642,7 +642,50 @@ const handleDecision = async (id, decision, adminNote, pdfAttachment = null) => 
       showToast(`✗ ${e.message}`, "error");
     }
   };
+const handleResendAll = async () => {
+  const failed = registrations.filter(r => r.status === "APPROVED" && !r.emailSent);
+  if (failed.length === 0) { showToast("الكل وصلهم الإيميل بالفعل ✓", "warn"); return; }
 
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".pdf";
+  input.click();
+
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    if (!window.confirm(`إعادة إرسال لـ ${failed.length} شخص لم يصلهم الإيميل مع ملف "${file.name}"؟`)) return;
+
+    // رفع PDF مرة واحدة
+    showToast("جاري رفع الملف...", "warn");
+    const fd = new FormData();
+    fd.append("file", file);
+    let pdfUrl = null;
+    try {
+      const res = await fetch("/api/conference/upload-attachment", { method: "POST", body: fd });
+      const data = await res.json();
+      if (res.ok) pdfUrl = data.url;
+      else { showToast("فشل رفع الملف", "error"); return; }
+    } catch { showToast("خطأ في رفع الملف", "error"); return; }
+
+    // إرسال للكل واحد واحد مع تأخير
+    showToast(`جاري الإرسال لـ ${failed.length} شخص...`, "warn");
+    let success = 0;
+    for (const reg of failed) {
+      try {
+        const res = await fetch(`/api/conference/${reg.id}/resend-with-pdf`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pdfUrl }),
+        });
+        if (res.ok) success++;
+        await new Promise(r => setTimeout(r, 1000)); // تأخير ثانية
+      } catch {}
+    }
+    showToast(`✓ تم الإرسال لـ ${success} من ${failed.length}`);
+    fetchData();
+  };
+};
   const handleExport = () => window.open("/api/conference/export", "_blank");
   const handleApproveAll = async () => {
   const pending = registrations.filter(r => r.status === "PENDING");
@@ -670,7 +713,7 @@ const handleDecision = async (id, decision, adminNote, pdfAttachment = null) => 
         method: "POST", body: fd,
       });
       const data = await res.json();
-      if (res.ok) storedName = data.storedName;
+      if (res.ok) storedName = data.url;
       else { showToast("فشل رفع الملف", "error"); return; }
     } catch {
       showToast("خطأ في رفع الملف", "error"); return;
@@ -799,6 +842,15 @@ adminNote: `بسم الله الرحمن الرحيم
   fontFamily: "'Cairo', sans-serif",
   boxShadow: "0 4px 14px rgba(16,185,129,0.3)",
 }}>✓ قبول الكل</button>
+// بعد زر "قبول الكل"
+<button onClick={handleResendAll} style={{
+  display: "inline-flex", alignItems: "center", gap: 7,
+  padding: "9px 16px", borderRadius: 11, border: "none",
+  background: "#6366f1", color: "#fff",
+  fontSize: 12, fontWeight: 900, cursor: "pointer",
+  fontFamily: "'Cairo', sans-serif",
+  boxShadow: "0 4px 14px rgba(99,102,241,0.3)",
+}}>↩ إعادة إرسال للكل</button>
           </div>
         </div>
       </div>

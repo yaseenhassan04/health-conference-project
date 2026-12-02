@@ -3,41 +3,45 @@ import dns from 'node:dns';
 import { ApiError } from '@/server/lib/apiError';
 
 /* ------------------------------------------------------------------ */
-/* Transporter (يتصل بعنوان IPv4 مباشرة لتجاوز مشكلة ENETUNREACH)       */
+/* Transporter (يتصل بعنوان IPv4 مباشرة ويعيد الاتصال عند الانقطاع)  */
 /* ------------------------------------------------------------------ */
 // لو المنفذ 465 محجوب على الشبكة، غيّر EMAIL_PORT=587 في ملف .env
 const SMTP_HOST = 'smtp.gmail.com';
 const PORT = Number(process.env.EMAIL_PORT) || 465;
 
-let transporterPromise = null;
+let cachedTransporter = null;
 
 async function createTransporter() {
-  // نحصل على عنوان IPv4 فقط، ثم نتصل به مباشرة
   const { address } = await dns.promises.lookup(SMTP_HOST, { family: 4 });
 
   return nodemailer.createTransport({
-    host: address,                 // عنوان IPv4 مباشر
+    host: address, // عنوان IPv4 مباشر
     port: PORT,
-    secure: PORT === 465,          // 465 = SSL مباشر ، 587 = STARTTLS
+    secure: PORT === 465, // 465 = SSL مباشر ، 587 = STARTTLS
     auth: {
       user: process.env.EMAIL_USER,
       pass: process.env.EMAIL_PASS,
     },
     tls: { servername: SMTP_HOST }, // ضروري لتطابق شهادة Gmail
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 20000,
+    connectionTimeout: 20000,
+    greetingTimeout: 20000,
+    socketTimeout: 30000,
   });
 }
 
-function getTransporter() {
-  if (!transporterPromise) {
-    transporterPromise = createTransporter().catch((err) => {
-      transporterPromise = null; // نسمح بإعادة المحاولة لاحقاً
-      throw err;
-    });
+async function getTransporter(forceNew = false) {
+  if (forceNew && cachedTransporter) {
+    try {
+      cachedTransporter.close();
+    } catch {}
+    cachedTransporter = null;
   }
-  return transporterPromise;
+
+  if (!cachedTransporter) {
+    cachedTransporter = await createTransporter();
+  }
+
+  return cachedTransporter;
 }
 
 const SENDER_NAME = 'المؤتمر الثاني عشر لأمراض الباطنة';
@@ -61,15 +65,19 @@ const nl2br = (value = '') => esc(value).replace(/\r?\n/g, '<br/>');
 
 async function deliver({ to, subject, html, attachments = [] }) {
   try {
-    const transporter = await getTransporter();
+    const transporter = await getTransporter(false);
     await transporter.sendMail({ from: FROM, to, subject, html, attachments });
-  
   } catch (error) {
-    console.error('sendMail error:', error);
-    throw new Error(error.message || 'Failed to send email');
+    // إعادة المحاولة مرة واحدة باتصال جديد في حال انقطع الاتصال أو انتهت الجلسة
+    try {
+      const freshTransporter = await getTransporter(true);
+      await freshTransporter.sendMail({ from: FROM, to, subject, html, attachments });
+    } catch (retryError) {
+      console.error('sendMail error:', retryError);
+      throw new Error(retryError.message || 'Failed to send email');
+    }
   }
 }
-
 
 /* ------------------------------------------------------------------ */
 /* 1) إيميل حالة البحث العلمي                                          */
@@ -307,5 +315,5 @@ ${decision === 'APPROVED' && attachments.length > 0 ? `
 </body>
 </html>`;
 
-await deliver({ to, subject, html, attachments });
+  await deliver({ to, subject, html, attachments });
 }

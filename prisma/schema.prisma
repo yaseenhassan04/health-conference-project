@@ -118,7 +118,8 @@ model News {
   title     String
   date      String
   icon      String   @default("?")
-  content   String
+  content   String   @db.Text
+  imageUrl  String?  @db.MediumText
   published Boolean  @default(true)
   createdAt DateTime @default(now())
 }
