@@ -23,7 +23,7 @@ export default function RootLayout({ children }) {
     <html lang="ar" suppressHydrationWarning>
       <body className={tajawal.className} suppressHydrationWarning>
         <LangProvider>
-          <ConferencePopup />
+          
           <ClientNavbar />
           <main style={{ padding: 0, margin: 0, width: "100%" }}>
             {children}
