@@ -32,7 +32,8 @@ function proxyImg(url) {
 }
 
 function getOrgCards(isRtl) {
-  return ["/OIP.webp", "/OIP2.webp"];
+  return ["/OIP.webp", "/OIP2.webp", "/delta-medical.png"];
+
 }
 
 const B = "#1B365D", R = "#C8102E", G = "#D4AF37";
@@ -169,7 +170,7 @@ export default function Home() {
   const [newsItems, setNewsItems] = useState([]);
   const [newsIconEnabled, setNewsIconEnabled] = useState(true);
   const [newsModal, setNewsModal] = useState(null);
-
+  const [newsExpanded, setNewsExpanded] = useState(false);
   const [hoveredStat, setHoveredStat] = useState(null);
   const [hoveredLeader, setHoveredLeader] = useState(null);
   const [hoveredCommittee, setHoveredCommittee] = useState(null);
@@ -324,9 +325,9 @@ export default function Home() {
   const lightboxNext = useCallback(() => { if (!filteredMedia.length) return; setLightboxIndex(i => (i + 1) % filteredMedia.length); }, [filteredMedia.length]);
 
   useEffect(() => {
-    const interval = setInterval(() => { setOrgCardIndex((prev) => (prev + 1) % 2); }, 5000);
-    return () => clearInterval(interval);
-  }, []);
+  const interval = setInterval(() => { setOrgCardIndex((prev) => (prev + 1) % 3); }, 5000);
+  return () => clearInterval(interval);
+}, []);
 
   useEffect(() => {
     fetch("/api/gallery/media", { cache: "no-store" })
@@ -385,6 +386,8 @@ export default function Home() {
         const TIERS = [
           { key: "gold", label: isRtl ? "الداعم الذهبي" : "Gold Sponsor", badgeBg: `linear-gradient(135deg,${G},${GOLD_LIGHT},${G})`, badgeText: NAVY, ring: `0 0 0 1px ${G}55, 0 14px 36px ${G}22`, frameBorder: `linear-gradient(135deg,${G},${GOLD_LIGHT},${G})` },
           { key: "silver", label: isRtl ? "الداعم الفضي" : "Silver Sponsor", badgeBg: `linear-gradient(135deg,#C7CBD3,${GRAY},#C7CBD3)`, badgeText: SLATE, ring: `0 0 0 1px #B7BDC855, 0 14px 36px #B7BDC822`, frameBorder: `linear-gradient(135deg,#C7CBD3,${GRAY},#C7CBD3)` },
+          { key: "bronze", label: isRtl ? "الداعم البرونزي" : "Bronze Sponsor", badgeBg: `linear-gradient(135deg,#CD7F32,#E8A96A,#CD7F32)`, badgeText: NAVY, ring: `0 0 0 1px #CD7F3255, 0 14px 36px #CD7F3222`, frameBorder: `linear-gradient(135deg,#CD7F32,#E8A96A,#CD7F32)` },
+
         ];
         const active = TIERS[orgCardIndex] || TIERS[0];
         const BENEFITS = [{ icon: "globe", ar: "خبرة عالمية", en: "Global Expertise" }, { icon: "handshake", ar: "شراكة طبية", en: "Medical Partnership" }, { icon: "medal", ar: "معايير عالية", en: "High Standards" }, { icon: "microscope", ar: "خبرة علمية", en: "Scientific Excellence" }];
@@ -458,22 +461,61 @@ export default function Home() {
       <PresidentQuoteSlide t={t} isRtl={isRtl} />
 
       {/* ══════ أيقونة الأخبار ══════ */}
-      {newsIconEnabled && newsItems.length > 0 && (
-        <button
-          onClick={() => setNewsModal("list")}
-          style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "13px 18px", background: `linear-gradient(135deg,${B}08,${R}06)`, border: `1.5px solid ${R}30`, borderRadius: 14, cursor: "pointer", fontFamily: "'Cairo',sans-serif", textAlign: isRtl ? "right" : "left", transition: "all 0.22s", boxShadow: `0 3px 14px ${R}12`, position: "relative", overflow: "hidden" }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = `linear-gradient(135deg,${B}12,${R}10)`; e.currentTarget.style.boxShadow = `0 6px 22px ${R}22`; e.currentTarget.style.transform = "translateY(-2px)"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = `linear-gradient(135deg,${B}08,${R}06)`; e.currentTarget.style.boxShadow = `0 3px 14px ${R}12`; e.currentTarget.style.transform = "translateY(0)"; }}
-        >
-          <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: `linear-gradient(90deg,${R},${G},${R})`, backgroundSize: "200% 100%", animation: "shimmer-border 2.5s linear infinite" }} />
-          <div style={{ width: 44, height: 44, borderRadius: 12, background: `linear-gradient(135deg,${R},#a00020)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0, boxShadow: `0 4px 12px ${R}40` }}>🗞️</div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: B, marginBottom: 2 }}>{isRtl ? "أخبار المؤتمر" : "Conference News"}</div>
-            <div style={{ fontSize: 10, color: "#64748b", fontWeight: 600 }}>{isRtl ? `${newsItems.length} ${newsItems.length === 1 ? "خبر" : "أخبار"} — اضغط للتفاصيل` : `${newsItems.length} item${newsItems.length !== 1 ? "s" : ""} — tap for details`}</div>
+      {newsIconEnabled && newsItems.length > 0 && (() => {
+  const latest = newsItems[newsItems.length - 1];
+  return (
+    <div style={{ background: "#fff", borderRadius: 16, border: `1.5px solid ${R}30`, overflow: "hidden", boxShadow: `0 3px 14px ${R}12`, position: "relative" }}>
+      {/* شريط علوي */}
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: `linear-gradient(90deg,${R},${G},${R})`, backgroundSize: "200% 100%", animation: "shimmer-border 2.5s linear infinite" }} />
+      
+      {/* Header */}
+      <div style={{ padding: "12px 16px 10px", background: `linear-gradient(135deg,${B}08,${R}06)`, borderBottom: `1px solid ${R}15`, display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: `linear-gradient(135deg,${R},#a00020)`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, flexShrink: 0, boxShadow: `0 4px 12px ${R}40` }}>🗞️</div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 13, fontWeight: 900, color: B }}>{isRtl ? "أخبار المؤتمر" : "Conference News"}</div>
+          <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>{isRtl ? `${newsItems.length} أخبار` : `${newsItems.length} items`}</div>
+        </div>
+        <div style={{ background: R, color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 10px", borderRadius: 20 }}>{newsItems.length}</div>
+      </div>
+
+      {/* آخر خبر - Preview */}
+      <div style={{ padding: "12px 16px", direction: t.dir }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 8 }}>
+          <div style={{ width: 32, height: 32, borderRadius: 8, background: `${R}10`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>{latest.icon || "📰"}</div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: B, lineHeight: 1.4, marginBottom: 3 }}>{latest.title}</div>
+            <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>{latest.date}</div>
           </div>
-          <div style={{ background: R, color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 10px", borderRadius: 20, flexShrink: 0 }}>{newsItems.length}</div>
-        </button>
-      )}
+        </div>
+
+        {/* المحتوى - قابل للتوسع */}
+        <div style={{ fontSize: 12, color: "#475569", lineHeight: 1.8, background: "#F8FAFC", borderRadius: 10, padding: "10px 12px", border: "1px solid #e8edf2", maxHeight: newsExpanded ? "400px" : "60px", overflow: "hidden", transition: "max-height 0.4s ease", textAlign: isRtl ? "right" : "left" }}>
+          {latest.content}
+        </div>
+
+        {/* زر توسيع */}
+        <button
+  onClick={() => setNewsExpanded(e => !e)}
+  style={{ marginTop: 8, width: "100%", padding: "7px", background: newsExpanded ? `${R}08` : `${B}06`, border: `1px solid ${newsExpanded ? R : B}18`, borderRadius: 10, cursor: "pointer", fontSize: 11, fontWeight: 800, color: newsExpanded ? R : B, fontFamily: "'Cairo',sans-serif", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+  onMouseEnter={e => e.currentTarget.style.background = `${R}12`}
+  onMouseLeave={e => e.currentTarget.style.background = newsExpanded ? `${R}08` : `${B}06`}
+>
+  {newsExpanded ? (isRtl ? "▲ إخفاء" : "▲ Show less") : (isRtl ? "▼ قراءة المزيد" : "▼ Read more")}
+</button>
+      </div>
+
+      {/* Footer - كل الأخبار */}
+      <button
+        onClick={() => setNewsModal("list")}
+        style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", padding: "9px 16px", background: `linear-gradient(135deg,${B}06,${R}04)`, border: "none", borderTop: `1px solid ${R}15`, cursor: "pointer", fontFamily: "'Cairo',sans-serif", fontSize: 12, fontWeight: 800, color: B, transition: "background 0.2s" }}
+        onMouseEnter={e => e.currentTarget.style.background = `${R}10`}
+        onMouseLeave={e => e.currentTarget.style.background = `linear-gradient(135deg,${B}06,${R}04)`}
+      >
+        {isRtl ? "📋 عرض كل الأخبار" : "📋 View all news"} ›
+      </button>
+    </div>
+  );
+})()}
 
       {/* ══════ كارد الفيديوهات الترويجية ══════ */}
       {promoVideos.length > 0 && (
@@ -532,11 +574,10 @@ export default function Home() {
         ))}
       </div>
     </>
-  ), [t, isRtl, hoveredLink, promoVideos, promoVideoOpen, newsItems, newsIconEnabled]);
+  ), [t, isRtl, hoveredLink, promoVideos, promoVideoOpen, newsItems, newsIconEnabled, newsExpanded]);
 
   return (
-    <div style={{ direction: t.dir, fontFamily: "'Cairo',sans-serif", background: "#F0F4F9", minHeight: "100vh", position: "relative" }}>
-      <ParticlesBackground />
+<div suppressHydrationWarning style={{ direction: t.dir, fontFamily: "'Cairo',sans-serif", background: "#F0F4F9", minHeight: "100vh", position: "relative" }}>      <ParticlesBackground />
       <div className="main-layout" style={{ maxWidth: isMobile || isTablet ? "100%" : 1560, margin: "0 auto", padding: isMobile ? "14px 12px 0" : isTablet ? "16px 14px 0" : "22px 18px 0", position: "relative", zIndex: 1, width: "100%", boxSizing: "border-box" }}>
         {!isMobile && !isTablet && (
           <aside className="sidebar-r gold-glow-card" style={{ position: "sticky", top: STICKY_TOP, borderRadius: 18, animation: "slide-in-right 0.7s cubic-bezier(0.22,1,0.36,1) both" }}>
