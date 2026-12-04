@@ -54,7 +54,7 @@ export default function LivePage() {
   const [lang, setLang] = useState('ar');
   const bottomRef = useRef(null);
 
-  const [liveSettings, setLiveSettings] = useState({ meetLink: '', isLive: false });
+  const [liveSettings, setLiveSettings] = useState({ streamUrl: '', isLive: false });
   const [settingsLoading, setSettingsLoading] = useState(true);
 
   const [booted, setBooted] = useState(false);   // منع وميض البوابة للزائر المسجّل
@@ -183,17 +183,24 @@ export default function LivePage() {
   }, [questions]);
 
   /* ── جلب إعدادات البث (رابط Google Meet وحالة التفعيل) ───────── */
-  const fetchLiveSettings = async () => {
-    try {
-      const res = await fetch('/api/live/settings');
-      const data = await res.json();
-      if (data.settings) setLiveSettings(data.settings);
-    } catch (error) {
-      console.error('خطأ في جلب إعدادات البث:', error);
-    } finally {
-      setSettingsLoading(false);
+ const fetchLiveSettings = async () => {
+  try {
+    const res = await fetch('/api/live/settings');
+    const data = await res.json();
+    if (data.settings) {
+      const url = data.settings.streamUrl || data.settings.meetLink || '';
+      setLiveSettings({
+        isLive: data.settings.isLive ?? false,
+        streamUrl: url,
+        meetLink: url,
+      });
     }
-  };
+  } catch (error) {
+    console.error('خطأ في جلب إعدادات البث:', error);
+  } finally {
+    setSettingsLoading(false);
+  }
+};
 
   useEffect(() => {
     fetchLiveSettings();
@@ -654,32 +661,35 @@ export default function LivePage() {
           </div>
 
           {/* Live Layout */}
-          <div className="live-layout">
-            {/* Video Panel */}
-            <div className="video-panel">
-              <div className="video-screen">
-                {!settingsLoading && liveSettings.isLive ? (
-                  <div className="join-panel">
-                    <HexCrest size={72} icon={HeartPulse} />
-                    <div className="join-title">{t.joinTitle}</div>
-                    <div className="join-desc">{t.joinDesc}</div>
-                    <a className="join-btn" href={liveSettings.meetLink || '#'}
-                      target="_blank" rel="noopener noreferrer">
-                      {t.joinBtn}
-                    </a>
-                  </div>
-                ) : (
-                  <div className="video-placeholder">
-                    <HexCrest size={72} icon={Stethoscope} />
-                    <p>{t.coming}</p>
-                  </div>
-                )}
-              </div>
-              <div className="video-footer">
-                <span>{t.confName}</span>
-                <div className="hd">{t.hdReady}</div>
-              </div>
-            </div>
+<div className="live-layout">
+  {/* Video Panel */}
+  <div className="video-panel">
+    <div className="video-screen">
+      {!settingsLoading && liveSettings.isLive && (liveSettings.streamUrl || liveSettings.meetLink) ? (
+        <iframe
+          src={`https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(liveSettings.streamUrl || liveSettings.meetLink)}&show_text=false&autoplay=true&mute=false`}
+          style={{ width: '100%', height: '100%', border: 'none', position: 'absolute', inset: 0 }}
+          allowFullScreen
+          allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+        />
+      ) : !settingsLoading && liveSettings.isLive && !liveSettings.streamUrl && !liveSettings.meetLink ? (
+        <div className="join-panel">
+          <HexCrest size={72} icon={HeartPulse} />
+          <div className="join-title">{t.joinTitle}</div>
+          <div className="join-desc">{t.joinDesc}</div>
+        </div>
+      ) : (
+        <div className="video-placeholder">
+          <HexCrest size={72} icon={Stethoscope} />
+          <p>{t.coming}</p>
+        </div>
+      )}
+    </div>
+    <div className="video-footer">
+      <span>{t.confName}</span>
+      <div className="hd">{t.hdReady}</div>
+    </div>
+  </div>
 
             {/* Q&A Panel */}
             <div className="qa-panel">

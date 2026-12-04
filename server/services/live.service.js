@@ -7,12 +7,21 @@ export async function getLiveSettings() {
     update: {},
     create: { id: 1 },
   });
-  return { settings };
+  return {
+    settings: {
+      ...settings,
+      streamUrl: settings.meetLink,  // ← أضف هذا السطر
+    },
+  };
 }
 
-export async function updateLiveSettings({ meetLink, isLive }) {
+// بعد
+export async function updateLiveSettings({ streamUrl, meetLink, isLive }) {
   const data = {};
-  if (meetLink !== undefined) data.meetLink = meetLink.trim();
+  
+  // بقبل الاثنين — streamUrl من الداش بورد، meetLink legacy
+  const url = streamUrl ?? meetLink;
+  if (url !== undefined && url !== null) data.meetLink = String(url).trim();
   if (isLive !== undefined) data.isLive = Boolean(isLive);
 
   const settings = await prisma.liveSettings.upsert({
@@ -21,7 +30,13 @@ export async function updateLiveSettings({ meetLink, isLive }) {
     create: { id: 1, ...data },
   });
 
-  return { settings };
+  // نرجع streamUrl بدل meetLink كي يفهمه الـ front-end
+  return {
+    settings: {
+      ...settings,
+      streamUrl: settings.meetLink,
+    },
+  };
 }
 
 export async function registerAttendee({ fullName, phone, email, specialty }) {

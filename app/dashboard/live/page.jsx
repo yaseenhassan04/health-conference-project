@@ -29,7 +29,7 @@ function Toast({ msg, ok }) {
 }
 
 export default function LiveDashboard() {
-  const [settings, setSettings] = useState({ meetLink: "", isLive: false });
+  const [settings, setSettings] = useState({ streamUrl: "", isLive: false });
   const [attendees, setAttendees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -141,6 +141,10 @@ export default function LiveDashboard() {
     textAlign: "left",
   };
 
+  /* ── Preview: هل الرابط صالح لـ Facebook Live ── */
+  const isFbUrl = settings.streamUrl &&
+    (settings.streamUrl.includes("facebook.com") || settings.streamUrl.includes("fb.watch"));
+
   return (
     <div
       style={{
@@ -162,7 +166,7 @@ export default function LiveDashboard() {
       <div style={{ marginBottom: 24 }}>
         <div style={{ fontSize: 20, fontWeight: 900, color: B }}>📡 إدارة البث المباشر</div>
         <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 4 }}>
-          اربط رابط Google Meet وتحكم بتفعيل البث، وتابع بيانات المشاهدين المسجلين
+          أضف رابط البث من فيسبوك وفعّله — سيظهر مباشرةً داخل صفحة <code>/live</code>
         </div>
       </div>
 
@@ -182,18 +186,50 @@ export default function LiveDashboard() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {/* رابط البث */}
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, color: B, display: "block", marginBottom: 5 }}>
-              رابط Google Meet
+              رابط البث المباشر على فيسبوك
             </label>
             <input
               style={inputStyle}
-              value={settings.meetLink}
-              onChange={(e) => setSettings((prev) => ({ ...prev, meetLink: e.target.value }))}
-              placeholder="https://meet.google.com/xxx-xxxx-xxx"
+              value={settings.streamUrl}
+              onChange={(e) => setSettings((prev) => ({ ...prev, streamUrl: e.target.value }))}
+              placeholder="https://www.facebook.com/YourPage/videos/123456789"
             />
+            {/* validation hint */}
+            {settings.streamUrl && !isFbUrl && (
+              <div style={{ marginTop: 6, fontSize: 11, color: R, fontWeight: 600 }}>
+                ⚠️ تأكد إن الرابط من facebook.com — رابط فيسبوك اللايف يبدأ عادةً بـ
+                facebook.com/[اسم-الصفحة]/videos/…
+              </div>
+            )}
+            {isFbUrl && (
+              <div style={{ marginTop: 6, fontSize: 11, color: "#10b981", fontWeight: 600 }}>
+                ✅ رابط فيسبوك صحيح
+              </div>
+            )}
           </div>
 
+          {/* كيف تحصل على الرابط */}
+          <div
+            style={{
+              background: "#F0F7FF",
+              border: "1px solid #BFDBFE",
+              borderRadius: 10,
+              padding: "12px 16px",
+              fontSize: 12,
+              color: "#1e3a5f",
+              lineHeight: 1.9,
+            }}
+          >
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>📋 كيف تحصل على رابط البث؟</div>
+            <div>١. ابدأ البث المباشر من صفحة فيسبوك الخاصة بالمؤتمر</div>
+            <div>٢. افتح الفيديو في المتصفح وانسخ رابط الـ URL من شريط العنوان</div>
+            <div>٣. الصق الرابط هنا واحفظ ← سيظهر البث داخل صفحة الموقع مباشرةً</div>
+          </div>
+
+          {/* حالة البث */}
           <div
             style={{
               display: "flex",
@@ -210,7 +246,7 @@ export default function LiveDashboard() {
                 {settings.isLive ? "🔴 البث مفعّل الآن" : "⏸️ البث متوقف"}
               </div>
               <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
-                عند التفعيل، ستظهر بطاقة تسجيل البيانات للزوار قبل مشاهدة البث
+                عند التفعيل، تظهر بطاقة تسجيل الحضور للزوار ثم يرون البث داخل الصفحة مباشرةً
               </div>
             </div>
             <button
