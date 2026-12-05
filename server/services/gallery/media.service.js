@@ -24,7 +24,14 @@ async function readDb() {
       if (res.ok) {
         const data = await res.json();
         const items = Array.isArray(data?.items) ? data.items : [];
-        return { items: items.filter(item => item?.src && !item.src.startsWith('undefined')) };
+        const cleaned = items
+          .filter(item => item?.src && !item.src.startsWith('undefined'))
+          .map((item, idx) => ({
+            ...item,
+            // عناصر قديمة ما عندها createdAt — نعطيها تاريخ وهمي متسلسل
+            createdAt: item.createdAt || new Date(Date.now() - idx * 60000).toISOString(),
+          }));
+        return { items: cleaned };
       }
     }
   } catch (err) {
@@ -81,6 +88,7 @@ export async function addGalleryMedia(body) {
     category: body.category ? Number(body.category) : 1,
     published: body.published !== false,
     order: typeof body.order === 'number' ? body.order : items.length,
+    createdAt: new Date().toISOString(),
   };
 
   items.unshift(newItem);
