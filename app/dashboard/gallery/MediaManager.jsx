@@ -38,25 +38,19 @@ async function api(url, opts = {}) {
 }
 
 async function uploadFile(file, onProgress) {
-  // ── رفع مباشر لـ Vercel Blob (بدون حد الـ 4.5MB) ──
-  const isVideo = file.type.startsWith("video/");
-  const folder  = isVideo ? "gallery/videos" : "gallery/images";
-  const safeName = file.name.replace(/\s+/g, "_");
-  const pathname = `${folder}/${Date.now()}-${safeName}`;
-
-  // 1. اطلب token مؤقت من السيرفر
-  const tokenRes = await fetch("/api/gallery/upload-url", {
+  // ── الخطوة 1: اطلب بيانات الرفع من السيرفر ──
+  const metaRes = await fetch("/api/gallery/upload-url", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-admin-token": TOKEN },
-    body: JSON.stringify({ filename: pathname, contentType: file.type }),
+    body: JSON.stringify({ filename: file.name, contentType: file.type }),
   });
-  if (!tokenRes.ok) {
-    const e = await tokenRes.json().catch(() => ({}));
-    throw new Error(e.error || `فشل الحصول على رابط الرفع (${tokenRes.status})`);
+  if (!metaRes.ok) {
+    const e = await metaRes.json().catch(() => ({}));
+    throw new Error(e.error || `فشل الحصول على رابط الرفع (${metaRes.status})`);
   }
-  const { url: uploadUrl, ...tokenData } = await tokenRes.json();
+  const { uploadUrl, token, pathname } = await metaRes.json();
 
-  // 2. ارفع الملف مباشرة لـ Blob عبر XHR (لمتابعة التقدم)
+  // ── الخطوة 2: ارفع الملف مباشرة لـ Vercel Blob (بدون حد 4.5MB) ──
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.upload.addEventListener("progress", (e) => {
@@ -66,9 +60,8 @@ async function uploadFile(file, onProgress) {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText);
-          // Vercel Blob يرجع { url } مباشرة
-          const blobUrl = data.url || uploadUrl;
-          if (blobUrl) resolve(blobUrl);
+          const url = data.url || uploadUrl;
+          if (url) resolve(url);
           else reject(new Error("لم يتم الحصول على رابط الملف"));
         } catch { reject(new Error("خطأ في قراءة رد الرفع")); }
       } else {
@@ -79,9 +72,12 @@ async function uploadFile(file, onProgress) {
     xhr.addEventListener("error",   () => reject(new Error("انقطع الاتصال أثناء الرفع")));
     xhr.addEventListener("abort",   () => reject(new Error("تم إلغاء الرفع")));
     xhr.addEventListener("timeout", () => reject(new Error("انتهت مهلة الرفع")));
-    xhr.open("PUT", uploadUrl);
+    // رفع مباشر لـ Vercel Blob API
+    xhr.open("PUT", `https://blob.vercel-storage.com/${pathname}`);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.setRequestHeader("Content-Type", file.type);
-    xhr.timeout = 10 * 60 * 1000; // 10 دقائق للفيديوهات الكبيرة
+    xhr.setRequestHeader("x-content-type", file.type);
+    xhr.timeout = 10 * 60 * 1000;
     xhr.send(file);
   });
 }
