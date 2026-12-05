@@ -176,6 +176,7 @@ export default function MediaManager({ showToast }) {
   const [selected, setSelected] = useState(new Set());
   const [banner, setBanner] = useState(null);
   const [orderBusy, setOrderBusy] = useState(false);
+  const [sortMode, setSortMode] = useState("date"); // "date" | "manual"
 
   /* ✅ Drag & Drop state */
   const dragItem = useRef(null);
@@ -201,7 +202,16 @@ export default function MediaManager({ showToast }) {
   };
   useEffect(() => { load(); }, []);
 
-  const sorted = useMemo(() => [...items].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9)), [items]);
+  const sorted = useMemo(() => {
+    if (sortMode === "date") {
+      return [...items].sort((a, b) => {
+        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tb - ta; // الأحدث أولاً
+      });
+    }
+    return [...items].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9));
+  }, [items, sortMode]);
   const visible = useMemo(() => (filterCat === 0 ? sorted : sorted.filter((i) => i.category === filterCat)), [sorted, filterCat]);
 
   /* ✅ حفظ الترتيب بـ request واحد */
@@ -243,36 +253,44 @@ export default function MediaManager({ showToast }) {
       return;
     }
 
-    const arr = [...sorted];
+    const arr = [...visible];
     const fromIdx = arr.findIndex((x) => String(x.id) === String(dragItem.current));
-    const toIdx = arr.findIndex((x) => String(x.id) === String(dragOverItem.current));
+    const toIdx   = arr.findIndex((x) => String(x.id) === String(dragOverItem.current));
 
     if (fromIdx === -1 || toIdx === -1) return;
 
-    const newArr = [...arr];
-    const [moved] = newArr.splice(fromIdx, 1);
-    newArr.splice(toIdx, 0, moved);
-    const renumbered = newArr.map((x, idx) => ({ ...x, order: idx }));
+    const [moved] = arr.splice(fromIdx, 1);
+    arr.splice(toIdx, 0, moved);
 
-    setItems(renumbered);
+    const visibleIds = new Set(arr.map((x) => String(x.id)));
+    const others = sorted.filter((x) => !visibleIds.has(String(x.id)));
+    const merged = [...arr, ...others].map((x, idx) => ({ ...x, order: idx }));
+
+    setSortMode("manual"); // تحويل لترتيب يدوي
+    setItems(merged);
     setDragId(null);
     setDragOverId(null);
     dragItem.current = null;
     dragOverItem.current = null;
 
-    await saveOrder(renumbered);
+    await saveOrder(merged);
   };
 
   /* ✅ ترتيب بالأزرار (▲▼) — request واحد */
   const move = async (item, dir) => {
-    const arr = [...sorted];
+    const arr = [...visible];
     const i = arr.findIndex((x) => String(x.id) === String(item.id));
     const j = i + dir;
     if (j < 0 || j >= arr.length) return;
     [arr[i], arr[j]] = [arr[j], arr[i]];
-    const renumbered = arr.map((x, idx) => ({ ...x, order: idx }));
-    setItems(renumbered);
-    await saveOrder(renumbered);
+
+    const visibleIds = new Set(arr.map((x) => String(x.id)));
+    const others = sorted.filter((x) => !visibleIds.has(String(x.id)));
+    const merged = [...arr, ...others].map((x, idx) => ({ ...x, order: idx }));
+
+    setSortMode("manual"); // تحويل لترتيب يدوي
+    setItems(merged);
+    await saveOrder(merged);
   };
 
   const onPickMain = async (incoming) => {
@@ -395,7 +413,20 @@ export default function MediaManager({ showToast }) {
             {orderBusy && <span style={{ color: G, marginRight: 8 }}>⏳ جاري حفظ الترتيب...</span>}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {/* زر التبديل بين ترتيب الوقت واليدوي */}
+          <div style={{ display: "flex", background: "#F1F5F9", borderRadius: 10, padding: 3, gap: 2 }}>
+            <button
+              onClick={() => setSortMode("date")}
+              style={btn(sortMode === "date" ? B : "transparent", sortMode === "date" ? "#fff" : "#64748b", { padding: "5px 12px", fontSize: 12, borderRadius: 8, boxShadow: sortMode === "date" ? "0 2px 6px rgba(0,0,0,0.15)" : "none" })}
+              title="ترتيب حسب تاريخ الإضافة (الأحدث أولاً)"
+            >🕐 حسب الوقت</button>
+            <button
+              onClick={() => setSortMode("manual")}
+              style={btn(sortMode === "manual" ? B : "transparent", sortMode === "manual" ? "#fff" : "#64748b", { padding: "5px 12px", fontSize: 12, borderRadius: 8, boxShadow: sortMode === "manual" ? "0 2px 6px rgba(0,0,0,0.15)" : "none" })}
+              title="ترتيب يدوي بالسحب أو الأزرار"
+            >⠿ يدوي</button>
+          </div>
           <label style={btn(G, B, { display: "inline-block", opacity: busy ? 0.6 : 1, cursor: busy ? "not-allowed" : "pointer" })}>
             📤 رفع متعدد
             <input type="file" accept="image/*,video/*,.mov,.mp4,.webm,.m4v" multiple hidden disabled={!!busy} onChange={(e) => { bulkUpload(Array.from(e.target.files)); e.target.value = ""; }} />
@@ -430,10 +461,12 @@ export default function MediaManager({ showToast }) {
         </div>
       </div>
 
-      {/* ✅ تلميح السحب */}
+      {/* تلميح الوضع الحالي */}
       {visible.length > 1 && (
-        <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 10, padding: "6px 12px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
-          💡 اسحب البطاقات لإعادة ترتيبها، أو استخدم أزرار ▲▼
+        <div style={{ fontSize: 12, color: sortMode === "date" ? "#0369a1" : "#94a3b8", marginBottom: 10, padding: "6px 12px", background: sortMode === "date" ? "#e0f2fe" : "#f8fafc", borderRadius: 8, border: `1px solid ${sortMode === "date" ? "#bae6fd" : "#e2e8f0"}` }}>
+          {sortMode === "date"
+            ? "🕐 الترتيب حسب تاريخ الإضافة — الأحدث أولاً. اسحب أو اضغط ▲▼ للتبديل للترتيب اليدوي."
+            : "⠿ ترتيب يدوي — اسحب البطاقات أو استخدم أزرار ▲▼"}
         </div>
       )}
 
