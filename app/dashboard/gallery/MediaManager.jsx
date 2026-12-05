@@ -37,10 +37,27 @@ async function api(url, opts = {}) {
   return data;
 }
 
-function uploadFile(file, onProgress) {
+async function uploadFile(file, onProgress) {
+  // ── رفع مباشر لـ Vercel Blob (بدون حد الـ 4.5MB) ──
+  const isVideo = file.type.startsWith("video/");
+  const folder  = isVideo ? "gallery/videos" : "gallery/images";
+  const safeName = file.name.replace(/\s+/g, "_");
+  const pathname = `${folder}/${Date.now()}-${safeName}`;
+
+  // 1. اطلب token مؤقت من السيرفر
+  const tokenRes = await fetch("/api/gallery/upload-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-admin-token": TOKEN },
+    body: JSON.stringify({ filename: pathname, contentType: file.type }),
+  });
+  if (!tokenRes.ok) {
+    const e = await tokenRes.json().catch(() => ({}));
+    throw new Error(e.error || `فشل الحصول على رابط الرفع (${tokenRes.status})`);
+  }
+  const { url: uploadUrl, ...tokenData } = await tokenRes.json();
+
+  // 2. ارفع الملف مباشرة لـ Blob عبر XHR (لمتابعة التقدم)
   return new Promise((resolve, reject) => {
-    const fd = new FormData();
-    fd.append("file", file);
     const xhr = new XMLHttpRequest();
     xhr.upload.addEventListener("progress", (e) => {
       if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
@@ -49,21 +66,23 @@ function uploadFile(file, onProgress) {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText);
-          if (data.url) resolve(data.url);
-          else reject(new Error(data.error || "فشل الرفع"));
-        } catch { reject(new Error("خطأ في قراءة الرد")); }
+          // Vercel Blob يرجع { url } مباشرة
+          const blobUrl = data.url || uploadUrl;
+          if (blobUrl) resolve(blobUrl);
+          else reject(new Error("لم يتم الحصول على رابط الملف"));
+        } catch { reject(new Error("خطأ في قراءة رد الرفع")); }
       } else {
         try { reject(new Error(JSON.parse(xhr.responseText).error || `خطأ ${xhr.status}`)); }
         catch { reject(new Error(`خطأ ${xhr.status}`)); }
       }
     });
-    xhr.addEventListener("error", () => reject(new Error("انقطع الاتصال أثناء الرفع")));
-    xhr.addEventListener("abort", () => reject(new Error("تم إلغاء الرفع")));
+    xhr.addEventListener("error",   () => reject(new Error("انقطع الاتصال أثناء الرفع")));
+    xhr.addEventListener("abort",   () => reject(new Error("تم إلغاء الرفع")));
     xhr.addEventListener("timeout", () => reject(new Error("انتهت مهلة الرفع")));
-    xhr.open("POST", "/api/gallery/upload");
-    xhr.setRequestHeader("x-admin-token", TOKEN);
-    xhr.timeout = 5 * 60 * 1000;
-    xhr.send(fd);
+    xhr.open("PUT", uploadUrl);
+    xhr.setRequestHeader("Content-Type", file.type);
+    xhr.timeout = 10 * 60 * 1000; // 10 دقائق للفيديوهات الكبيرة
+    xhr.send(file);
   });
 }
 
